@@ -10,6 +10,12 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Highest quality of the shared stream.</summary>
     public double MaxMbps { get; set; } = 10;
 
+    /// <summary>Watch Team in the PR1ME app, where everyone plays the original file.</summary>
+    public bool AppEnabled { get; set; } = true;
+
+    /// <summary>Largest file a team may watch in PR1ME, as every viewer downloads all of it. 0 is no limit.</summary>
+    public double AppMaxMbps { get; set; }
+
     public bool VoiceEnabled { get; set; } = true;
 
     /// <summary>Lets browsers behind home routers find each other. It sees their IP addresses, never the sound.</summary>

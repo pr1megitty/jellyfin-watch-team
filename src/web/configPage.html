@@ -17,6 +17,19 @@
                     <div class="fieldDescription">Every member downloads this much from your server. Applies from the next video.</div>
                 </div>
 
+                <h3>PR1ME app</h3>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input is="emby-checkbox" type="checkbox" id="wtApp" />
+                        <span>Allow Watch Team in PR1ME</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">PR1ME viewers play the original file, so nothing is transcoded for them. When someone runs a team from PR1ME, members need PR1ME too.</div>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="wtAppMbps" min="0" max="1000" step="1" label="Largest file for PR1ME teams (Mbps, 0 is no limit)" />
+                    <div class="fieldDescription">Every PR1ME viewer downloads the whole original file. Five people watching a 25 Mbps movie need 125 Mbps of upload.</div>
+                </div>
+
                 <h3>Voice</h3>
                 <div class="checkboxContainer checkboxContainer-withDescription">
                     <label>
@@ -96,6 +109,8 @@
                 Promise.all([ApiClient.getPluginConfiguration(pluginId), ApiClient.getUsers(), loadTeams()]).then(function (r) {
                     var config = r[0], hidden = (config.HiddenUserIds || '').split(','), box = $('wtUsers');
                     $('wtMbps').value = config.MaxMbps;
+                    $('wtApp').checked = !!config.AppEnabled;
+                    $('wtAppMbps').value = config.AppMaxMbps || 0;
                     $('wtVoice').checked = !!config.VoiceEnabled;
                     Object.keys(text).forEach(function (id) { $(id).value = config[text[id]] || ''; });
                     box.textContent = '';
@@ -128,6 +143,8 @@
                 Dashboard.showLoadingMsg();
                 ApiClient.getPluginConfiguration(pluginId).then(function (config) {
                     config.MaxMbps = Math.min(100, Math.max(1, parseFloat($('wtMbps').value) || 10));
+                    config.AppEnabled = $('wtApp').checked;
+                    config.AppMaxMbps = Math.min(1000, Math.max(0, parseFloat($('wtAppMbps').value) || 0));
                     config.VoiceEnabled = $('wtVoice').checked;
                     Object.keys(text).forEach(function (id) { config[text[id]] = $(id).value.trim(); });
                     config.HiddenUserIds = [].slice.call(page.querySelectorAll('.wtHide'))

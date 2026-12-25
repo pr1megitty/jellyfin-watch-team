@@ -35,6 +35,7 @@ people can talk at once. Sound goes directly between browsers and never through 
 - See how many teams exist, who owns them and who is in them, and delete any team
 - Hide Watch Team completely from selected users
 - Highest quality of the shared stream
+- Allow or block Watch Team in PR1ME, and the largest file PR1ME teams may watch
 - Turn voice chat on or off, and set the STUN and TURN servers
 
 ## One transcode for everyone
@@ -61,8 +62,18 @@ alone with normal playback.
 - Jellyfin **12.x**
 - The **File Transformation** plugin (the same one the other PR1ME plugins use)
 
-It works where the Jellyfin web client plays the video itself, such as a browser. Native apps (Android TV,
-Swiftfin, Roku) do not show it.
+It works where the Jellyfin web client plays the video itself, such as a browser, and in the
+[PR1ME](https://github.com/pr1megitty/prism) app. Other native apps (Android TV, Swiftfin, Roku) do not show it.
+
+## In the PR1ME app
+
+PR1ME plays original files and never transcodes, so each viewer there downloads the file itself:
+
+- PR1ME members can join an owner who watches in a browser, and an owner who watches in PR1ME.
+- When the owner watches in PR1ME there is no shared stream, so browser members see "Open PR1ME to watch along".
+- Every PR1ME viewer needs the full bitrate of the file from your upload. You can set the largest allowed
+  file, or switch PR1ME off, in the settings.
+- Voice chat is only in browsers for now.
 
 ## Install
 

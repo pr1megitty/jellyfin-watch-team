@@ -35,6 +35,11 @@ public record LiveStream(string PlaySessionId, string DeviceId, Guid ItemId, str
 
     public DateTime At { get; init; }
 
+    /// <summary>Length in seconds when the owner plays the original file in PR1ME. There is no transcode to share then.</summary>
+    public double? DirectSeconds { get; init; }
+
+    public double Length => DirectSeconds ?? Durations.Sum();
+
     public double PositionAt(DateTime now) => Playing ? Position + ((now - At).TotalSeconds * Rate) : Position;
 }
 

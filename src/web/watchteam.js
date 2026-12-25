@@ -225,6 +225,9 @@
     function ownTeam() { return state && state.teams.filter(function (t) { return t.isOwner; })[0]; }
     function livePosition(s) { return s.playing ? s.position + (Date.now() + clock - s.at) / 1000 * s.rate : s.position; }
 
+    // The owner plays the original file in PR1ME: there is no shared stream a browser could join.
+    function joinable(s) { return s.allowed && !s.direct; }
+
     function lastLine(t) { var c = t.chat.filter(function (l) { return !l.system && l.user && l.user.id !== state.me; }); return c.length ? c[c.length - 1].id : 0; }
     function unread(t) { return lastLine(t) > (read[t.id] || 0); }
 
@@ -533,7 +536,8 @@
                 add(el('div', 'wt-grow'), el('div', '', t.name), el('div', 'wt-dim', 'Run by ' + t.owner.name)), chatButton(t)));
             if (t.stream) {
                 add(card, add(el('div', 'wt-row'), el('span', 'wt-live'), el('span', 'wt-grow', t.stream.allowed ? t.stream.title : 'Watching something you can’t open'),
-                    t.stream.allowed ? button('Join', 'wt-main', function () { join(t.id); }) : null));
+                    joinable(t.stream) ? button('Join', 'wt-main', function () { join(t.id); }) : null));
+                if (t.stream.allowed && t.stream.direct) { add(card, el('div', 'wt-dim', 'Open PR1ME to watch along')); }
             }
             add(card, presence(t));
             var leave = button('Leave team', 'wt-text', confirmClick('Tap again to leave', function () { act('POST', 'Teams/' + t.id + '/Leave'); }));
@@ -656,7 +660,7 @@
         var pop = document.getElementById('wt-pop'), want = null;
         if (!player && !onVideoPage()) {
             state.invites.forEach(function (i) { if (!dismissed[i.id]) { want = { key: i.id, invite: i }; } });
-            state.teams.forEach(function (t) { if (t.stream && t.stream.allowed && !t.isOwner && !dismissed[t.stream.id]) { want = { key: t.stream.id, team: t }; } });
+            state.teams.forEach(function (t) { if (t.stream && joinable(t.stream) && !t.isOwner && !dismissed[t.stream.id]) { want = { key: t.stream.id, team: t }; } });
         }
         if (pop && want && pop.dataset.key === want.key) { return; }
         if (pop) { pop.remove(); }
@@ -867,6 +871,7 @@
                 var t = team(id), s = t && t.stream;
                 if (!t) { leave(); toast('You are no longer in this team.'); return; }
                 if (s && !s.allowed) { leave(); toast(t.owner.name + ' switched to something your account can’t open.'); return; }
+                if (s && s.direct) { leave(); toast(t.owner.name + ' now watches in PR1ME. Open PR1ME to watch along.'); return; }
                 stack.textContent = '';
                 watching(t).forEach(function (p) { add(stack, avatar(p)); });
                 who.textContent = s ? 'Watching: ' + names(watching(t)) : '';

@@ -30,7 +30,8 @@ public record MutedBody(bool Muted);
 
 public record SignalBody(string? To, string? Data);
 
-public record StreamBody(string? PlaySessionId, double Position, bool Playing, double Rate, double[]? Durations);
+/// <summary>With an ItemId the owner plays that original file in PR1ME. Without one it is the transcode PlaySessionId.</summary>
+public record StreamBody(string? PlaySessionId, double Position, bool Playing, double Rate, double[]? Durations, Guid? ItemId = null);
 
 [ApiController]
 [Authorize]
@@ -38,6 +39,7 @@ public record StreamBody(string? PlaySessionId, double Position, bool Playing, d
 public class WatchTeamController : ControllerBase
 {
     private const int MaxSegments = 50000;
+    private const string AppClient = "PR1ME";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     // Asked for once per request: a long chat names the same few people again and again.
@@ -59,8 +61,11 @@ public class WatchTeamController : ControllerBase
 
     private static PluginConfiguration Config => Plugin.Instance!.Configuration;
 
-    /// <summary>Nobody (empty) for API keys and for users the admin hid the plugin from, so every check below refuses them.</summary>
-    private Guid Me => Guid.TryParse(Claim("Jellyfin-UserId"), out Guid id) && !Config.Hides(id) ? id : Guid.Empty;
+    /// <summary>
+    /// Nobody (empty) for API keys, for users the admin hid the plugin from, and for PR1ME when the admin
+    /// switched it off there, so every check below refuses them.
+    /// </summary>
+    private Guid Me => Guid.TryParse(Claim("Jellyfin-UserId"), out Guid id) && !Config.Hides(id) && (Config.AppEnabled || Claim("Jellyfin-Client") != AppClient) ? id : Guid.Empty;
 
     private JUser? Caller => Me == Guid.Empty ? null : _users.GetUserById(Me);
 
@@ -115,6 +120,8 @@ public class WatchTeamController : ControllerBase
             me = me.Id.ToString("N"),
             voice = Config.VoiceEnabled,
             maxBitrate = (int)(Math.Clamp(Config.MaxMbps, 1, 100) * 1_000_000),
+            appHosts = true, // tells PR1ME that this version takes owners who play the original file
+            appMaxMbps = Config.AppMaxMbps,
             teams = teams.Where(t => t.Has(me.Id)).Select(t => Describe(t, me)),
             invites = teams.Where(t => t.Invited.Contains(me.Id)).Select(t => new { id = t.Id, name = t.Name, owner = Person(t.OwnerId) })
         });
@@ -307,9 +314,33 @@ public class WatchTeamController : ControllerBase
             return Conflict(); // Already sharing from another device.
         }
 
-        TranscodingJob? job = _transcodes.GetTranscodingJob(body.PlaySessionId);
-        LiveStream? next = old?.PlaySessionId == body.PlaySessionId ? old : null;
-        if (next == null)
+        bool direct = body.ItemId != null;
+        TranscodingJob? job = direct ? null : _transcodes.GetTranscodingJob(body.PlaySessionId);
+        LiveStream? next = old?.PlaySessionId == body.PlaySessionId && (old.DirectSeconds != null) == direct && (!direct || old.ItemId == body.ItemId) ? old : null;
+        if (next == null && direct)
+        {
+            if (body.PlaySessionId.Length > 64)
+            {
+                return BadRequest();
+            }
+
+            BaseItem? item = _library.GetItemById<BaseItem>(body.ItemId!.Value, Me);
+            if (item == null)
+            {
+                return NotFound();
+            }
+
+            if (!FitsApp(item))
+            {
+                return StatusCode(413);
+            }
+
+            next = new LiveStream(body.PlaySessionId, DeviceId, item.Id, string.Empty, Array.Empty<double>())
+            {
+                DirectSeconds = TimeSpan.FromTicks(item.RunTimeTicks ?? 0).TotalSeconds
+            };
+        }
+        else if (next == null)
         {
             // The item comes from the server's own transcode, never from the caller, so the access check
             // members go through always matches what they are actually sent.
@@ -324,7 +355,8 @@ public class WatchTeamController : ControllerBase
             next = new LiveStream(body.PlaySessionId, DeviceId, itemId, Path.ChangeExtension(job.Path, null), durations);
         }
 
-        int? subtitle = SessionOf(Me, DeviceId)?.PlayState?.SubtitleStreamIndex;
+        // In PR1ME everyone picks their own subtitles.
+        int? subtitle = direct ? null : SessionOf(Me, DeviceId)?.PlayState?.SubtitleStreamIndex;
         if (job?.MediaSource != null)
         {
             // Picture subtitles are already burned into the video.
@@ -419,8 +451,11 @@ public class WatchTeamController : ControllerBase
     private LiveStream? Watchable(Guid id, string session)
     {
         LiveStream? stream = _store.Get(id, Me) == null ? null : _store.Stream(id);
-        return stream != null && stream.PlaySessionId == session && _library.GetItemById<BaseItem>(stream.ItemId, Me) != null ? stream : null;
+        return stream is { DirectSeconds: null } && stream.PlaySessionId == session && _library.GetItemById<BaseItem>(stream.ItemId, Me) != null ? stream : null;
     }
+
+    /// <summary>PR1ME viewers each download the original file, so the admin can cap its size.</summary>
+    private static bool FitsApp(BaseItem item) => Config.AppMaxMbps <= 0 || (item.TotalBitrate ?? 0) <= Config.AppMaxMbps * 1_000_000;
 
     private object Describe(Team team, JUser me)
     {
@@ -447,7 +482,9 @@ public class WatchTeamController : ControllerBase
                 itemId = item?.Id.ToString("N"),
                 title = item is Episode ep ? ep.SeriesName : item?.Name,
                 subtitle = item is Episode e ? $"S{e.ParentIndexNumber} E{e.IndexNumber} · {e.Name}" : item?.ProductionYear?.ToString(CultureInfo.InvariantCulture),
-                duration = stream.Durations.Sum(),
+                direct = stream.DirectSeconds != null,
+                app = item != null && FitsApp(item),
+                duration = stream.Length,
                 position = stream.Position,
                 playing = stream.Playing,
                 rate = stream.Rate,

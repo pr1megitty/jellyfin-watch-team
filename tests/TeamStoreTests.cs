@@ -137,4 +137,16 @@ public class TeamStoreTests : IDisposable
         Assert.True(_store.Delete(_id, null));
         Assert.Empty(_store.All());
     }
+
+    [Fact]
+    public void An_original_file_has_its_own_length_and_moves_like_any_stream()
+    {
+        LiveStream file = new("s", "phone", Guid.NewGuid(), string.Empty, Array.Empty<double>()) { DirectSeconds = 5400, Position = 10, Playing = true, At = _now };
+        Assert.Equal(5400, file.Length);
+        Assert.True(_store.SetStream(_id, file));
+        _now = _now.AddSeconds(10);
+        Assert.False(_store.SetStream(_id, file with { Position = 20.2, At = _now })); // where members already think it is
+        Assert.True(_store.SetStream(_id, file with { Position = 90, At = _now }));
+        Assert.Equal(6, new LiveStream("t", "tab", Guid.NewGuid(), "x", new double[] { 3, 3 }).Length);
+    }
 }
