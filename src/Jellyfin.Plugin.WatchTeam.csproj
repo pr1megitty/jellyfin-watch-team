@@ -22,6 +22,7 @@
   <ItemGroup>
     <EmbeddedResource Include="web\watchteam.js" />
     <EmbeddedResource Include="web\hls.light.min.js" />
+    <EmbeddedResource Include="web\configPage.html" />
   </ItemGroup>
 
 </Project>

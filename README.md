@@ -14,7 +14,28 @@ what to watch. Everyone else gets a popup, taps **Join**, and sees exactly what 
 | Choose what to watch, seek, audio, subtitles | yes | follow the owner |
 | Pause and resume for everyone | yes | yes |
 | Invite and remove people | yes | no |
-| Chat, volume, fullscreen, leave | yes | yes |
+| Text chat, voice chat, volume, fullscreen, leave | yes | yes |
+
+Everyone sees who is watching right now, with a short message when someone joins or leaves.
+
+## Voice chat
+
+Any team member can press **Join voice**, also when nobody is watching, and mute at any time. Up to 8
+people can talk at once. Sound goes directly between browsers and never through your server.
+
+- Browsers only allow the microphone when Jellyfin is opened with **https**.
+- Headphones avoid the others hearing your movie.
+- Members in a voice chat can technically see each other's IP address.
+- Browsers use a public STUN server (Cloudflare by default) to find each other, which sees their IP
+  address but no sound. On some networks, often mobile data, a direct connection is impossible. Those
+  members need a TURN relay, which you can add in the settings.
+
+## Settings (Dashboard > Plugins > Watch Team)
+
+- See how many teams exist, who owns them and who is in them, and delete any team
+- Hide Watch Team completely from selected users
+- Highest quality of the shared stream
+- Turn voice chat on or off, and set the STUN and TURN servers
 
 ## One transcode for everyone
 
@@ -23,15 +44,16 @@ the owner, so ten viewers cost the same CPU or GPU work as one. Your upload stil
 viewer: five members at 8 Mbps need about 40 Mbps.
 
 To make one stream work in every browser, the owner's video is sent as H.264 and AAC stereo, up to 1080p
-and 10 Mbps, while sharing. A file that already fits is copied, not re-encoded. This applies whenever the
+and 10 Mbps (you can change the limit), while sharing. A file that already fits is copied, not re-encoded. This applies whenever the
 owner has members and **Share what I watch** is on, even if nobody has joined yet. Switch it off to watch
 alone with normal playback.
 
 ## Privacy
 
-- A team is invisible to everyone who is not in it or invited to it, including administrators in the web client.
+- A team is invisible to everyone who is not in it or invited to it. Administrators can see its name, owner
+  and members on the settings page, but not its chat.
 - Members cannot open, or see the title of, anything their own account has no access to.
-- Any signed-in user can see the names of the other users on the server when inviting.
+- Any signed-in user can see the names of the other users when inviting, except users you hide.
 - Chat is kept in memory only. It is cleared 10 minutes after the owner stops, and when the server restarts.
 
 ## Requirements

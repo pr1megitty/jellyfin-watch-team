@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Jellyfin.Data;
 using Jellyfin.Database.Implementations.Enums;
+using MediaBrowser.Common.Api;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
@@ -25,6 +26,10 @@ public record ChatBody(string? Text);
 
 public record ControlBody(bool Playing);
 
+public record MutedBody(bool Muted);
+
+public record SignalBody(string? To, string? Data);
+
 public record StreamBody(string? PlaySessionId, double Position, bool Playing, double Rate, double[]? Durations);
 
 [ApiController]
@@ -35,6 +40,8 @@ public class WatchTeamController : ControllerBase
     private const int MaxSegments = 50000;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    // Asked for once per request: a long chat names the same few people again and again.
+    private readonly Dictionary<Guid, object?> _people = new();
     private readonly TeamStore _store;
     private readonly IUserManager _users;
     private readonly ILibraryManager _library;
@@ -50,7 +57,12 @@ public class WatchTeamController : ControllerBase
         _transcodes = transcodes;
     }
 
-    private Guid Me => Guid.TryParse(Claim("Jellyfin-UserId"), out Guid id) ? id : Guid.Empty;
+    private static PluginConfiguration Config => Plugin.Instance!.Configuration;
+
+    /// <summary>Nobody (empty) for API keys and for users the admin hid the plugin from, so every check below refuses them.</summary>
+    private Guid Me => Guid.TryParse(Claim("Jellyfin-UserId"), out Guid id) && !Config.Hides(id) ? id : Guid.Empty;
+
+    private JUser? Caller => Me == Guid.Empty ? null : _users.GetUserById(Me);
 
     private string DeviceId => Claim("Jellyfin-DeviceId") ?? string.Empty;
 
@@ -62,31 +74,47 @@ public class WatchTeamController : ControllerBase
     [AllowAnonymous]
     public ActionResult HlsScript() => Script("hls.light.min.js");
 
-    /// <summary>Everything the caller may see. "watching" marks the caller as a viewer of that team.</summary>
+    /// <summary>
+    /// Everything the caller may see. "watching" marks the caller as a viewer of that team, and "voice"
+    /// keeps their place in the voice chat.
+    /// </summary>
     [HttpGet("State")]
-    public async Task<ActionResult> State([FromQuery] Guid? watching)
+    public async Task<ActionResult> State([FromQuery] Guid? watching, [FromQuery] string? voice)
     {
-        JUser? me = _users.GetUserById(Me);
+        JUser? me = Caller;
         if (me == null)
         {
-            return Unauthorized();
+            return Result(new { now = Ms(_store.Now()), hidden = true, teams = Array.Empty<object>(), invites = Array.Empty<object>() });
+        }
+
+        if (voice != null)
+        {
+            _store.MyVoice(voice, me.Id, DeviceId);
         }
 
         // A team they are not in counts as not watching.
         Guid? watched = watching is Guid w ? _store.Get(w, me.Id)?.Id ?? Guid.Empty : null;
-        if (_store.Seen(DeviceId, me.Id, watched))
+        var (left, joined) = _store.Seen(DeviceId, me.Id, watched);
+        foreach (var (id, text) in new[] { (left, "stopped watching"), (joined, "joined the watch") })
         {
-            foreach (Team t in _store.For(me.Id).Where(t => t.Has(me.Id)))
+            if (id is Guid changed && _store.Get(changed, me.Id) is Team t)
             {
+                if (_store.Stream(changed) != null)
+                {
+                    _store.Say(changed, me.Id, text, system: true);
+                }
+
                 await Notify(t, exceptDevice: DeviceId).ConfigureAwait(false);
             }
         }
 
-        List<Team> teams = _store.For(me.Id).Where(t => _users.GetUserById(t.OwnerId) != null).ToList();
+        List<Team> teams = _store.For(me.Id).Where(t => Person(t.OwnerId) != null).ToList();
         return Result(new
         {
             now = Ms(_store.Now()),
             me = me.Id.ToString("N"),
+            voice = Config.VoiceEnabled,
+            maxBitrate = (int)(Math.Clamp(Config.MaxMbps, 1, 100) * 1_000_000),
             teams = teams.Where(t => t.Has(me.Id)).Select(t => Describe(t, me)),
             invites = teams.Where(t => t.Invited.Contains(me.Id)).Select(t => new { id = t.Id, name = t.Name, owner = Person(t.OwnerId) })
         });
@@ -94,18 +122,49 @@ public class WatchTeamController : ControllerBase
 
     /// <summary>People who can be invited.</summary>
     [HttpGet("Users")]
-    public ActionResult Users() => Result(_users.GetUsers()
-        .Where(u => u.Id != Me && !u.HasPermission(PermissionKind.IsDisabled))
+    public ActionResult Users() => Me == Guid.Empty ? NotFound() : Result(_users.GetUsers()
+        .Where(u => u.Id != Me && !u.HasPermission(PermissionKind.IsDisabled) && !Config.Hides(u.Id))
         .OrderBy(u => u.Username, StringComparer.OrdinalIgnoreCase)
         .Select(u => Person(u.Id)));
+
+    /// <summary>Every team, for the settings page. Chat stays private to the team.</summary>
+    [HttpGet("Admin/Teams")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public ActionResult AdminTeams()
+    {
+        string Name(Guid id) => _users.GetUserById(id)?.Username ?? "deleted user";
+        return Result(_store.All().OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase).Select(t => new
+        {
+            id = t.Id,
+            name = t.Name,
+            owner = Name(t.OwnerId),
+            members = t.Members.Select(Name),
+            invited = t.Invited.Count,
+            live = _store.Stream(t.Id) != null
+        }));
+    }
+
+    [HttpDelete("Admin/Teams/{id}")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public async Task<ActionResult> AdminDelete(Guid id)
+    {
+        Team? team = _store.All().Find(t => t.Id == id);
+        if (team == null || !_store.Delete(id, null))
+        {
+            return NotFound();
+        }
+
+        await Notify(team).ConfigureAwait(false);
+        return NoContent();
+    }
 
     [HttpPost("Teams")]
     public ActionResult Create([FromBody] NameBody body)
     {
-        JUser? me = _users.GetUserById(Me);
+        JUser? me = Caller;
         if (me == null)
         {
-            return Unauthorized();
+            return NotFound();
         }
 
         string name = Clean(body.Name, 40);
@@ -117,7 +176,7 @@ public class WatchTeamController : ControllerBase
     public Task<ActionResult> Delete(Guid id) => Change(id, () => _store.Delete(id, Me));
 
     [HttpPost("Teams/{id}/Invite")]
-    public Task<ActionResult> Invite(Guid id, [FromBody] UserBody body) => Change(id, () => _users.GetUserById(body.UserId) != null && _store.Invite(id, Me, body.UserId));
+    public Task<ActionResult> Invite(Guid id, [FromBody] UserBody body) => Change(id, () => Person(body.UserId) != null && _store.Invite(id, Me, body.UserId));
 
     [HttpPost("Teams/{id}/Accept")]
     public Task<ActionResult> Accept(Guid id) => Change(id, () => _store.Accept(id, Me));
@@ -143,6 +202,67 @@ public class WatchTeamController : ControllerBase
         _store.Say(id, Me, text);
         return true;
     });
+
+    /// <summary>Joins the voice chat. The caller then connects to each peer in the answer.</summary>
+    [HttpPost("Teams/{id}/Voice")]
+    public async Task<ActionResult> JoinVoice(Guid id)
+    {
+        Team? team = _store.Get(id, Me);
+        if (team == null || !Config.VoiceEnabled)
+        {
+            return NotFound();
+        }
+
+        VoicePeer? me = _store.JoinVoice(id, Me, DeviceId);
+        if (me == null)
+        {
+            return Conflict(); // Full.
+        }
+
+        List<object> ice = new();
+        if (Config.StunServer.Length > 0)
+        {
+            ice.Add(new { urls = Config.StunServer });
+        }
+
+        if (Config.TurnServer.Length > 0)
+        {
+            ice.Add(new { urls = Config.TurnServer, username = Config.TurnUser, credential = Config.TurnPassword });
+        }
+
+        await Notify(team, exceptDevice: DeviceId).ConfigureAwait(false);
+        return Result(new { peer = me.Id, ice, peers = _store.Voice(id).Where(v => v.Id != me.Id).Select(v => v.Id) });
+    }
+
+    [HttpPost("Voice/{peer}/Muted")]
+    public Task<ActionResult> Mute(string peer, [FromBody] MutedBody body) => ChangeVoice(_store.MyVoice(peer, Me, DeviceId, body.Muted));
+
+    [HttpDelete("Voice/{peer}")]
+    public Task<ActionResult> LeaveVoice(string peer)
+    {
+        VoicePeer? me = _store.MyVoice(peer, Me, DeviceId);
+        if (me != null)
+        {
+            _store.LeaveVoice(me);
+        }
+
+        return ChangeVoice(me);
+    }
+
+    /// <summary>Passes a connection offer or answer to one other person in the same voice chat.</summary>
+    [HttpPost("Voice/{peer}/Signal")]
+    public async Task<ActionResult> Signal(string peer, [FromBody] SignalBody body)
+    {
+        VoicePeer? me = _store.MyVoice(peer, Me, DeviceId);
+        VoicePeer? to = me == null || !Config.VoiceEnabled ? null : _store.Voice(me.Team).Find(v => v.Id == body.To);
+        if (to == null || body.Data is not { Length: > 0 and <= 20000 })
+        {
+            return NotFound();
+        }
+
+        await Push(to.DeviceId, new { From = me!.Id, To = to.Id, Voice = body.Data }).ConfigureAwait(false);
+        return NoContent();
+    }
 
     /// <summary>Pause or resume for the whole team, by driving the owner's own player.</summary>
     [HttpPost("Teams/{id}/Control")]
@@ -317,6 +437,7 @@ public class WatchTeamController : ControllerBase
             members = team.Members.Select(Person).Where(p => p != null),
             invited = owner ? team.Invited.Select(Person).Where(p => p != null) : null,
             viewers = _store.Viewers(team.Id).Select(Person).Where(p => p != null),
+            voice = Config.VoiceEnabled ? _store.Voice(team.Id).Select(v => new { id = v.Id, user = Person(v.User), muted = v.Muted }).Where(v => v.user != null) : null,
             chat = _store.Chat(team.Id).Select(c => new { id = c.Id, user = Person(c.UserId), text = c.Text, system = c.System, at = Ms(c.At) }),
             // Titles the caller's account may not open are never named.
             stream = stream == null ? null : new
@@ -336,10 +457,27 @@ public class WatchTeamController : ControllerBase
         };
     }
 
+    /// <summary>Null for users who were deleted or hidden by the admin.</summary>
     private object? Person(Guid id)
     {
-        JUser? user = _users.GetUserById(id);
-        return user == null ? null : new { id = user.Id.ToString("N"), name = user.Username, image = user.ProfileImage != null };
+        if (!_people.TryGetValue(id, out object? person))
+        {
+            JUser? user = id == Guid.Empty || Config.Hides(id) ? null : _users.GetUserById(id);
+            _people[id] = person = user == null ? null : new { id = user.Id.ToString("N"), name = user.Username, image = user.ProfileImage != null };
+        }
+
+        return person;
+    }
+
+    private async Task<ActionResult> ChangeVoice(VoicePeer? peer)
+    {
+        if (peer == null || _store.Get(peer.Team, Me) is not Team team)
+        {
+            return NotFound();
+        }
+
+        await Notify(team).ConfigureAwait(false);
+        return NoContent();
     }
 
     private async Task<ActionResult> Change(Guid id, Func<bool> change)
@@ -368,17 +506,19 @@ public class WatchTeamController : ControllerBase
     private Task Notify(Team team, string? exceptDevice = null)
     {
         var people = team.Members.Concat(team.Invited).Append(team.OwnerId).ToHashSet();
-        return Task.WhenAll(_store.DevicesOf(people).Where(d => d != exceptDevice).Select(async device =>
+        return Task.WhenAll(_store.DevicesOf(people).Where(d => d != exceptDevice).Select(device => Push(device, new { })));
+    }
+
+    private async Task Push(string device, object arguments)
+    {
+        try
         {
-            try
-            {
-                await _sessions.SendMessageToUserDeviceSessions(device, SessionMessageType.GeneralCommand, new { Name = "WatchTeam", Arguments = new { } }, CancellationToken.None).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                // A closed tab. It catches up by polling when it returns.
-            }
-        }));
+            await _sessions.SendMessageToUserDeviceSessions(device, SessionMessageType.GeneralCommand, new { Name = "WatchTeam", Arguments = arguments }, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // A closed tab. It catches up by polling when it returns.
+        }
     }
 
     private SessionInfo? SessionOf(Guid user, string device) => _sessions.Sessions.FirstOrDefault(s => s.UserId == user && s.DeviceId == device);

@@ -15,7 +15,7 @@ namespace Jellyfin.Plugin.WatchTeam;
 /// Watch Team. Private teams that watch the owner's stream together, with chat. The web part is
 /// injected into jellyfin-web through the File Transformation plugin.
 /// </summary>
-public class Plugin : BasePlugin<PluginConfiguration>
+public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 {
     private static readonly Guid PluginGuid = Guid.Parse("3f1c9a90-6afb-4144-b1dd-d001c0c27f12");
     private static readonly Guid TransformGuid = Guid.Parse("bc55170e-08bb-47c8-ab59-4a903b6e5f91");
@@ -40,6 +40,15 @@ public class Plugin : BasePlugin<PluginConfiguration>
     public override Guid Id => PluginGuid;
 
     public override string Description => "Private watch-together teams with chat. Members share the owner's single transcode.";
+
+    public IEnumerable<PluginPageInfo> GetPages()
+    {
+        yield return new PluginPageInfo
+        {
+            Name = "WatchTeam",
+            EmbeddedResourcePath = GetType().Namespace + ".web.configPage.html"
+        };
+    }
 
     private static async Task RegisterAsync()
     {
@@ -102,10 +111,6 @@ public class Plugin : BasePlugin<PluginConfiguration>
             ? parse.Invoke(null, new object[] { json })!
             : JsonSerializer.Deserialize(json, parameterType)!;
     }
-}
-
-public class PluginConfiguration : BasePluginConfiguration
-{
 }
 
 public class PluginServiceRegistrator : IPluginServiceRegistrator

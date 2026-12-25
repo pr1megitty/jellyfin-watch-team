@@ -1,0 +1,146 @@
+<div id="WatchTeamConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
+    <div data-role="content">
+        <div class="content-primary">
+            <h2>Watch Team</h2>
+
+            <h3 id="wtCount">Teams</h3>
+            <div id="wtTeams"></div>
+
+            <form id="wtForm">
+                <h3>Hide Watch Team from these users</h3>
+                <p>They do not see the button or popups, cannot be invited, and any team they own is paused until you show it again.</p>
+                <div id="wtUsers"></div>
+
+                <h3>Shared stream</h3>
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="wtMbps" min="1" max="100" step="0.5" label="Highest quality (Mbps)" />
+                    <div class="fieldDescription">Every member downloads this much from your server. Applies from the next video.</div>
+                </div>
+
+                <h3>Voice</h3>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label>
+                        <input is="emby-checkbox" type="checkbox" id="wtVoice" />
+                        <span>Allow voice chat</span>
+                    </label>
+                    <div class="fieldDescription checkboxFieldDescription">Sound goes directly between members, not through this server. Browsers only allow the microphone when Jellyfin is opened with https. Members in a voice chat can see each other's IP address.</div>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="wtStun" label="STUN server" />
+                    <div class="fieldDescription">Helps members on different networks connect. Leave empty for home network only.</div>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="wtTurn" label="TURN server (optional)" />
+                    <div class="fieldDescription">A relay for members who can join voice but hear nothing, which is common on mobile data. Example: turn:turn.example.com:3478</div>
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="wtTurnUser" label="TURN user name" autocomplete="off" />
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="password" id="wtTurnPassword" label="TURN password" autocomplete="new-password" />
+                    <div class="fieldDescription">Sent to members who join voice, so do not reuse a password from anywhere else.</div>
+                </div>
+
+                <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
+            </form>
+        </div>
+    </div>
+    <script type="text/javascript">
+        (function () {
+            var pluginId = '3f1c9a90-6afb-4144-b1dd-d001c0c27f12';
+            var page = document.querySelector('#WatchTeamConfigPage');
+            var text = { wtStun: 'StunServer', wtTurn: 'TurnServer', wtTurnUser: 'TurnUser', wtTurnPassword: 'TurnPassword' };
+            function $(id) { return page.querySelector('#' + id); }
+
+            function loadTeams() {
+                return ApiClient.getJSON(ApiClient.getUrl('WatchTeam/Admin/Teams')).then(function (teams) {
+                    var box = $('wtTeams');
+                    box.textContent = '';
+                    $('wtCount').textContent = 'Teams (' + teams.length + ')';
+                    if (!teams.length) { box.textContent = 'Nobody has created a team yet.'; }
+                    teams.forEach(function (t) {
+                        var row = document.createElement('div');
+                        row.className = 'listItem listItem-border';
+                        var body = document.createElement('div');
+                        body.className = 'listItemBody two-line';
+                        var name = document.createElement('div');
+                        name.className = 'listItemBodyText';
+                        name.textContent = t.name + (t.live ? ' (watching now)' : '');
+                        var info = document.createElement('div');
+                        info.className = 'listItemBodyText secondary';
+                        info.textContent = 'Owner: ' + t.owner + '. Members: ' + (t.members.join(', ') || 'none') + (t.invited ? '. Invited: ' + t.invited : '');
+                        body.appendChild(name);
+                        body.appendChild(info);
+                        var del = document.createElement('button');
+                        del.type = 'button';
+                        del.className = 'raised emby-button';
+                        del.textContent = 'Delete';
+                        del.setAttribute('aria-label', 'Delete ' + t.name);
+                        del.addEventListener('click', function () {
+                            if (!del.dataset.sure) { del.dataset.sure = '1'; del.textContent = 'Click again to delete'; return; }
+                            del.disabled = true;
+                            ApiClient.ajax({ type: 'DELETE', url: ApiClient.getUrl('WatchTeam/Admin/Teams/' + t.id) }).then(loadTeams, function () {
+                                Dashboard.alert('The team could not be deleted.');
+                                loadTeams();
+                            });
+                        });
+                        row.appendChild(body);
+                        row.appendChild(del);
+                        box.appendChild(row);
+                    });
+                });
+            }
+
+            page.addEventListener('pageshow', function () {
+                Dashboard.showLoadingMsg();
+                Promise.all([ApiClient.getPluginConfiguration(pluginId), ApiClient.getUsers(), loadTeams()]).then(function (r) {
+                    var config = r[0], hidden = (config.HiddenUserIds || '').split(','), box = $('wtUsers');
+                    $('wtMbps').value = config.MaxMbps;
+                    $('wtVoice').checked = !!config.VoiceEnabled;
+                    Object.keys(text).forEach(function (id) { $(id).value = config[text[id]] || ''; });
+                    box.textContent = '';
+                    r[1].forEach(function (u) {
+                        var wrap = document.createElement('div');
+                        wrap.className = 'checkboxContainer';
+                        var label = document.createElement('label');
+                        var input = document.createElement('input');
+                        input.type = 'checkbox';
+                        input.setAttribute('is', 'emby-checkbox');
+                        input.className = 'wtHide';
+                        input.value = u.Id.replace(/-/g, '');
+                        input.checked = hidden.indexOf(input.value) !== -1;
+                        var span = document.createElement('span');
+                        span.textContent = u.Name;
+                        label.appendChild(input);
+                        label.appendChild(span);
+                        wrap.appendChild(label);
+                        box.appendChild(wrap);
+                    });
+                    Dashboard.hideLoadingMsg();
+                }, function () {
+                    Dashboard.hideLoadingMsg();
+                    Dashboard.alert('The settings could not be loaded.');
+                });
+            });
+
+            $('wtForm').addEventListener('submit', function (e) {
+                e.preventDefault();
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    config.MaxMbps = Math.min(100, Math.max(1, parseFloat($('wtMbps').value) || 10));
+                    config.VoiceEnabled = $('wtVoice').checked;
+                    Object.keys(text).forEach(function (id) { config[text[id]] = $(id).value.trim(); });
+                    config.HiddenUserIds = [].slice.call(page.querySelectorAll('.wtHide'))
+                        .filter(function (c) { return c.checked; })
+                        .map(function (c) { return c.value; })
+                        .join(',');
+                    return ApiClient.updatePluginConfiguration(pluginId, config);
+                }).then(Dashboard.processPluginConfigurationUpdateResult, function () {
+                    Dashboard.hideLoadingMsg();
+                    Dashboard.alert('The settings could not be saved.');
+                });
+                return false;
+            });
+        })();
+    </script>
+</div>

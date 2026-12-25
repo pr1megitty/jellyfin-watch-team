@@ -38,12 +38,19 @@ public record LiveStream(string PlaySessionId, string DeviceId, Guid ItemId, str
     public double PositionAt(DateTime now) => Playing ? Position + ((now - At).TotalSeconds * Rate) : Position;
 }
 
+/// <summary>One browser in a team's voice chat. The id is random, so members never learn device ids.</summary>
+public record VoicePeer(string Id, Guid Team, Guid User, string DeviceId, bool Muted, DateTime At);
+
 /// <summary>Teams (saved to disk) plus their live stream, chat and viewers (memory only).</summary>
 public class TeamStore
 {
     public const int MaxChat = 100;
+
+    /// <summary>Everyone sends their sound to everyone else, so upload grows with each person.</summary>
+    public const int MaxVoice = 8;
     private static readonly TimeSpan StreamTimeout = TimeSpan.FromSeconds(90);
     private static readonly TimeSpan ViewerTimeout = TimeSpan.FromSeconds(50);
+    private static readonly TimeSpan VoiceTimeout = TimeSpan.FromSeconds(90);
     private static readonly TimeSpan ChatKeptAfterStop = TimeSpan.FromMinutes(10);
 
     private readonly object _lock = new();
@@ -51,6 +58,7 @@ public class TeamStore
     private readonly List<Team> _teams;
     private readonly Dictionary<Guid, Room> _rooms = new();
     private readonly Dictionary<string, Device> _devices = new();
+    private readonly List<VoicePeer> _voice = new();
     private long _chatId;
 
     public TeamStore(string file)
@@ -60,6 +68,14 @@ public class TeamStore
     }
 
     public Func<DateTime> Now { get; set; } = () => DateTime.UtcNow;
+
+    public List<Team> All()
+    {
+        lock (_lock)
+        {
+            return _teams.Select(Copy).ToList();
+        }
+    }
 
     /// <summary>Copies of the teams this user owns, belongs to or is invited to.</summary>
     public List<Team> For(Guid user)
@@ -92,11 +108,12 @@ public class TeamStore
         }
     }
 
-    public bool Delete(Guid id, Guid owner)
+    /// <summary>Deletes a team. Without an owner to check, it is the admin deleting it.</summary>
+    public bool Delete(Guid id, Guid? owner)
     {
         lock (_lock)
         {
-            if (_teams.RemoveAll(t => t.Id == id && t.OwnerId == owner) == 0)
+            if (_teams.RemoveAll(t => t.Id == id && (owner == null || t.OwnerId == owner)) == 0)
             {
                 return false;
             }
@@ -209,10 +226,10 @@ public class TeamStore
     }
 
     /// <summary>
-    /// Remembers which web client belongs to whom. True when the list of viewers changed.
+    /// Remembers which web client belongs to whom. Returns the team it stopped and started watching, if any.
     /// Null keeps a recent "watching", as it may come from a second tab. An empty id means they left.
     /// </summary>
-    public bool Seen(string deviceId, Guid user, Guid? watching)
+    public (Guid? Left, Guid? Joined) Seen(string deviceId, Guid user, Guid? watching)
     {
         lock (_lock)
         {
@@ -228,7 +245,57 @@ public class TeamStore
                 _devices.Remove(gone);
             }
 
-            return changed;
+            return changed ? (before, after) : (null, null);
+        }
+    }
+
+    /// <summary>Adds a browser to the voice chat. Null when they are not in the team or it is full.</summary>
+    public VoicePeer? JoinVoice(Guid id, Guid user, string deviceId)
+    {
+        lock (_lock)
+        {
+            _voice.RemoveAll(v => v.DeviceId == deviceId || Now() - v.At > VoiceTimeout);
+            if (!_teams.Exists(t => t.Id == id && t.Has(user)) || Voice(id).Count >= MaxVoice)
+            {
+                return null;
+            }
+
+            VoicePeer peer = new(Guid.NewGuid().ToString("N"), id, user, deviceId, false, Now());
+            _voice.Add(peer);
+            return peer;
+        }
+    }
+
+    /// <summary>Who is in the voice chat now. Someone removed from the team drops out at once.</summary>
+    public List<VoicePeer> Voice(Guid id)
+    {
+        lock (_lock)
+        {
+            Team? team = _teams.Find(t => t.Id == id);
+            return team == null ? new() : _voice.Where(v => v.Team == id && team.Has(v.User) && Now() - v.At < VoiceTimeout).ToList();
+        }
+    }
+
+    /// <summary>The caller's own voice entry, kept alive. Null when it is not theirs or has ended.</summary>
+    public VoicePeer? MyVoice(string peer, Guid user, string deviceId, bool? muted = null)
+    {
+        lock (_lock)
+        {
+            int i = _voice.FindIndex(v => v.Id == peer && v.User == user && v.DeviceId == deviceId);
+            if (i < 0 || !Voice(_voice[i].Team).Contains(_voice[i]))
+            {
+                return null;
+            }
+
+            return _voice[i] = _voice[i] with { Muted = muted ?? _voice[i].Muted, At = Now() };
+        }
+    }
+
+    public void LeaveVoice(VoicePeer peer)
+    {
+        lock (_lock)
+        {
+            _voice.RemoveAll(v => v.Id == peer.Id);
         }
     }
 

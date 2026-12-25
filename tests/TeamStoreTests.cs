@@ -85,8 +85,8 @@ public class TeamStoreTests : IDisposable
     [Fact]
     public void Viewers_drop_off_when_they_go_quiet()
     {
-        Assert.True(_store.Seen("phone", _friend, _id));
-        Assert.False(_store.Seen("phone", _friend, _id));
+        Assert.Equal((null, _id), _store.Seen("phone", _friend, _id));
+        Assert.Equal((null, null), _store.Seen("phone", _friend, _id));
         Assert.Equal(_friend, _store.Viewers(_id).Single());
         _now = _now.AddSeconds(51);
         Assert.Empty(_store.Viewers(_id));
@@ -96,9 +96,45 @@ public class TeamStoreTests : IDisposable
     public void A_second_tab_does_not_hide_a_viewer_but_leaving_does()
     {
         _store.Seen("phone", _friend, _id);
-        Assert.False(_store.Seen("phone", _friend, null));
+        Assert.Equal((null, null), _store.Seen("phone", _friend, null));
         Assert.Single(_store.Viewers(_id));
-        Assert.True(_store.Seen("phone", _friend, Guid.Empty));
+        Assert.Equal((_id, null), _store.Seen("phone", _friend, Guid.Empty));
         Assert.Empty(_store.Viewers(_id));
+    }
+
+    [Fact]
+    public void Voice_is_for_members_only_and_ends_with_membership()
+    {
+        Assert.Null(_store.JoinVoice(_id, _friend, "phone"));
+        _store.Invite(_id, _owner, _friend);
+        Assert.Null(_store.JoinVoice(_id, _friend, "phone"));
+        _store.Accept(_id, _friend);
+        VoicePeer peer = _store.JoinVoice(_id, _friend, "phone")!;
+        Assert.Null(_store.MyVoice(peer.Id, _stranger, "phone"));
+        Assert.True(_store.MyVoice(peer.Id, _friend, "phone", true)!.Muted);
+        _store.Remove(_id, _owner, _friend);
+        Assert.Empty(_store.Voice(_id));
+        Assert.Null(_store.MyVoice(peer.Id, _friend, "phone"));
+    }
+
+    [Fact]
+    public void Voice_has_a_limit_and_quiet_browsers_drop_out()
+    {
+        for (int i = 0; i < TeamStore.MaxVoice; i++)
+        {
+            Assert.NotNull(_store.JoinVoice(_id, _owner, "tab" + i));
+        }
+
+        Assert.Null(_store.JoinVoice(_id, _owner, "one more"));
+        Assert.NotNull(_store.JoinVoice(_id, _owner, "tab0"));
+        _now = _now.AddSeconds(91);
+        Assert.Empty(_store.Voice(_id));
+    }
+
+    [Fact]
+    public void Admin_can_delete_any_team()
+    {
+        Assert.True(_store.Delete(_id, null));
+        Assert.Empty(_store.All());
     }
 }

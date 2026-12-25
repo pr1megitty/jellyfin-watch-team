@@ -17,6 +17,8 @@
         pause: svg('<path d="M8 5v14M16 5v14" stroke-width="4"/>', 26),
         volume: svg('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>'),
         muted: svg('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5"/>'),
+        mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>'),
+        micOff: svg('<path d="M9 9.5V11a3 3 0 0 0 4.6 2.5M15 10.5V6a3 3 0 0 0-5.7-1.3M5.5 11.5a6.5 6.5 0 0 0 10.6 5M18.5 11.5a6.4 6.4 0 0 1-.6 2.7M12 18v3M4 4l16 16"/>'),
         full: svg('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'),
         leave: svg('<path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/>')
     };
@@ -41,6 +43,7 @@
         '.wt-b.wt-text:hover{color:#fff}',
         '.wt-b:disabled{opacity:.5;cursor:default}',
         '.wt-i{border:0;background:transparent;width:40px;height:40px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex:none;padding:0;position:relative}',
+        '.wt-i[hidden]{display:none}',
         '.wt-i:hover{background:rgba(255,255,255,.12)}',
         '.wt input{font:inherit;font-size:16px;color:#fff;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:9px 12px;min-width:0;flex:1;width:100%}',
         '.wt input::placeholder{color:#a0979a}',
@@ -68,10 +71,19 @@
         '.wt-acts{display:flex;gap:8px;margin-top:10px}',
         '.wt-chat{display:flex;flex-direction:column;min-height:0;flex:1}',
         '.wt-lines{flex:1;overflow-y:auto;min-height:120px;padding:4px 0;overscroll-behavior:contain}',
-        '#wt-panel .wt-lines{height:320px;flex:none}',
+        '#wt-panel .wt-lines{height:280px;flex:none}',
+        '#wt-panel .wt-here{border-bottom:0;padding:8px 0}',
         '.wt-line{margin:10px 0;overflow-wrap:anywhere}',
         '.wt-line b{font-size:13px;color:#b9b0b2;font-weight:600;display:block}',
         '.wt-line.wt-sys{color:#b9b0b2;font-size:13px}',
+        '.wt-here{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-bottom:10px;border-bottom:1px solid rgba(255,255,255,.08)}',
+        '.wt-here .wt-label{width:100%;font-size:13px;color:#b9b0b2}',
+        '.wt-chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px 3px 3px;border-radius:16px;background:rgba(255,255,255,.08);font-size:13px;max-width:100%}',
+        '.wt-chip .wt-av{width:24px;height:24px;font-size:11px}',
+        '.wt-chip .wt-ico{color:#4ade80}.wt-chip .wt-ico svg{width:15px;height:15px}.wt-chip .wt-off{color:#b9b0b2}',
+        '.wt-here .wt-b{padding:6px 12px;font-size:13px}',
+        '.wt-i.wt-on{background:#1f8a4c}.wt-i.wt-on:hover{background:#27a55c}',
+        '#wt-btn.wt-talking{color:#4ade80}',
         '.wt-send{display:flex;gap:8px;padding-top:10px}',
         '#wt-player{position:fixed;inset:0;z-index:100010;background:#000;display:flex}',
         '.wt-stage{position:relative;flex:1;min-width:0;overflow:hidden}',
@@ -95,7 +107,8 @@
         '.wt-note span:empty{display:none}',
         '.wt-side{width:300px;flex:none;display:flex;flex-direction:column;padding:16px;background:#161113;border-left:1px solid rgba(255,255,255,.08)}',
         '@media(max-width:699px){#wt-player{flex-direction:column}.wt-side{width:auto;height:45%;border-left:0;border-top:1px solid rgba(255,255,255,.1);padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}}',
-        '#wt-osd{position:fixed;z-index:100003;right:20px;top:84px;background:rgba(24,18,20,.8);transition:opacity .25s}',
+        '#wt-osd{position:fixed;z-index:100003;right:20px;top:84px;width:auto;min-width:40px;padding:0 9px;gap:8px;border-radius:20px;background:rgba(24,18,20,.8);transition:opacity .25s}',
+        '#wt-osd .wt-av{width:26px;height:26px;font-size:12px}#wt-osd .wt-stack:not(:empty){padding-left:8px}',
         '#wt-osd:hover{background:rgba(24,18,20,1)}',
         '.mouseIdle #wt-osd:not(:focus){opacity:0}',
         '.wt-i.wt-new:after{content:"";position:absolute;right:6px;top:6px;width:9px;height:9px;border-radius:50%;background:#ff5c7a}',
@@ -106,7 +119,7 @@
 
     var state = null, clock = 0, asked = 0, answered = 0;
     var btn = null, panel = null, view = { name: 'home' }, people = null;
-    var dismissed = {}, read = {}, player = null, chats = [];
+    var dismissed = {}, read = {}, heard = {}, voice = null, player = null, chats = [];
 
     /* ---------- helpers ---------- */
 
@@ -168,7 +181,7 @@
         var t = el('div', 'wt', text);
         t.id = 'wt-toast';
         t.setAttribute('role', 'status');
-        document.body.appendChild(t);
+        (document.fullscreenElement || document.body).appendChild(t);
         setTimeout(function () { t.remove(); }, 4000);
     }
     function store(key, value) {
@@ -198,7 +211,8 @@
     function refresh(left) {
         if (!userId()) { state = null; return Promise.resolve(); }
         var ask = ++asked, sent = Date.now();
-        return send('GET', 'State' + (player || left ? '?watching=' + (player ? player.id : left) : '')).then(function (s) {
+        var query = [player || left ? 'watching=' + (player ? player.id : left) : '', voice && voice.id ? 'voice=' + voice.id : ''].filter(Boolean).join('&');
+        return send('GET', 'State' + (query ? '?' + query : '')).then(function (s) {
             if (ask < answered) { return; } // a newer answer is already on screen
             answered = ask;
             clock = s.now - (sent + Date.now()) / 2;
@@ -215,12 +229,15 @@
 
     function update() {
         state.teams.forEach(function (t) { if (!(t.id in read)) { read[t.id] = +store('read-' + t.id) || 0; } });
+        syncVoice();
+        announce();
         chats = chats.filter(function (c) { return c.root.isConnected; });
         chats.forEach(function (c) { c.draw(); });
         if (btn) {
             var news = state.invites.length > 0 || state.teams.some(function (t) { return unread(t) || (t.stream && !t.isOwner); });
             btn.classList.toggle('wt-new', news);
-            setLabel(btn, news ? 'Watch Team, something new' : 'Watch Team');
+            btn.classList.toggle('wt-talking', !!voice);
+            setLabel(btn, 'Watch Team' + (voice ? ', you are in voice chat' : '') + (news ? ', something new' : ''));
         }
         if (panel) { renderPanel(); }
         if (player) { player.update(); }
@@ -228,10 +245,185 @@
         ownerButton();
     }
 
+    // "demo joined the watch" and friends, for whoever is watching with that team.
+    function announce() {
+        state.teams.forEach(function (t) {
+            var before = heard[t.id];
+            t.chat.forEach(function (l) {
+                if (before !== undefined && l.id > before && l.system && l.user && l.user.id !== state.me && ((player && player.id === t.id) || (t.isOwner && shared && bound))) {
+                    toast(l.user.name + ' ' + l.text);
+                }
+            });
+            heard[t.id] = t.chat.length ? t.chat[t.chat.length - 1].id : before || 0;
+        });
+    }
+
+    /* ---------- who is here, and voice controls (on top of every chat) ---------- */
+
+    // The owner counts as watching while the stream runs.
+    function watching(t) {
+        if (!t.stream) { return []; }
+        return [t.owner].concat(t.viewers.filter(function (p) { return p.id !== t.owner.id; }));
+    }
+    function names(list) { return list.map(function (p) { return p.id === state.me ? 'You' : p.name; }).join(', '); }
+    function chip(p, mic) {
+        var c = add(el('span', 'wt-chip'), avatar(p), el('span', '', p.id === state.me ? 'You' : p.name));
+        if (mic) {
+            var i = icon(mic.muted ? ICON.micOff : ICON.mic);
+            if (mic.muted) { i.classList.add('wt-off'); }
+            i.title = mic.muted ? 'Muted' : 'In voice chat';
+            add(c, i);
+        }
+        return c;
+    }
+    function presence(t) {
+        var box = el('div', 'wt-here'), here = watching(t), talk = t.voice || [];
+        function micOf(p) { return talk.filter(function (v) { return v.user.id === p.id; })[0]; }
+        if (here.length) {
+            add(box, el('span', 'wt-label', 'Watching now (' + here.length + ')'));
+            here.forEach(function (p) { add(box, chip(p, micOf(p))); });
+        }
+        var only = talk.filter(function (v) { return !here.some(function (p) { return p.id === v.user.id; }); });
+        if (only.length) {
+            add(box, el('span', 'wt-label', here.length ? 'Only in voice' : 'In voice chat (' + only.length + ')'));
+            only.forEach(function (v) { add(box, chip(v.user, v)); });
+        }
+        if (state.voice) {
+            add(box, el('span', 'wt-label', ''));
+            if (voice && voice.team === t.id) {
+                add(box, button(voice.muted ? 'Unmute' : 'Mute', '', toggleMute), button('Leave voice', '', function () { endVoice(); }));
+                if (!voice.id) { add(box, el('span', 'wt-dim', 'Connecting…')); }
+            } else {
+                add(box, button('Join voice', '', function () { joinVoice(t.id); }));
+            }
+        }
+        return box;
+    }
+
+    /* ---------- voice: sound goes straight from browser to browser ---------- */
+
+    function redraw() { if (state) { update(); } }
+
+    function joinVoice(id) {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.RTCPeerConnection) {
+            toast(window.isSecureContext ? 'This app does not support voice. Try your browser.' : 'Voice needs a secure address. Open Jellyfin with https.');
+            return;
+        }
+        endVoice();
+        var v = voice = { team: id, id: null, muted: false, mic: null, ice: [], peers: {}, at: 0 };
+        redraw();
+        navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (mic) {
+            if (voice !== v) { mic.getTracks().forEach(function (t) { t.stop(); }); return null; }
+            v.mic = mic;
+            mic.getAudioTracks()[0].enabled = !v.muted;
+            return send('POST', 'Teams/' + id + '/Voice').then(function (r) {
+                if (voice !== v) { send('DELETE', 'Voice/' + r.peer).catch(function () { }); return; }
+                v.id = r.peer;
+                v.ice = r.ice;
+                v.at = Date.now();
+                if (v.muted) { tellMuted(v); }
+                r.peers.forEach(function (p) { call(v, p, 0); }); // the newcomer always calls, so nobody calls twice
+                refresh();
+            });
+        }).catch(function (e) {
+            if (voice !== v) { return; }
+            endVoice();
+            toast(e.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it in your browser and try again.'
+                : e.name === 'NotFoundError' ? 'No microphone was found.'
+                : e.status === 409 ? 'This voice chat is full.' : 'Could not join voice. Please try again.');
+        });
+    }
+    function endVoice() {
+        var v = voice;
+        if (!v) { return; }
+        voice = null;
+        if (v.mic) { v.mic.getTracks().forEach(function (t) { t.stop(); }); }
+        Object.keys(v.peers).forEach(function (p) { hangUp(v, p); });
+        if (v.id) { send('DELETE', 'Voice/' + v.id).then(function () { return refresh(); }, function () { }); }
+        redraw();
+    }
+    function tellMuted(v) { send('POST', 'Voice/' + v.id + '/Muted', { muted: v.muted }).catch(function () { }); }
+    function toggleMute() {
+        var v = voice;
+        if (!v) { return; }
+        v.muted = !v.muted;
+        if (v.mic) { v.mic.getAudioTracks()[0].enabled = !v.muted; }
+        if (v.id) { tellMuted(v); }
+        redraw();
+    }
+    function hangUp(v, id) {
+        var p = v.peers[id];
+        if (!p) { return; }
+        delete v.peers[id];
+        clearTimeout(p.timer);
+        p.pc.close();
+        p.audio.remove();
+    }
+    function connect(v, id) {
+        hangUp(v, id);
+        var p = v.peers[id] = { pc: new RTCPeerConnection({ iceServers: v.ice }), audio: el('audio'), at: Date.now(), seen: false, timer: 0 };
+        p.audio.autoplay = true;
+        document.body.appendChild(p.audio);
+        p.pc.ontrack = function (e) { p.audio.srcObject = e.streams[0]; p.audio.play().catch(function () { }); };
+        v.mic.getTracks().forEach(function (t) { p.pc.addTrack(t, v.mic); });
+        return p;
+    }
+    // Wait for the network addresses and send everything as one message, so nothing can arrive out of order.
+    function describe(v, id, p) {
+        return p.pc.setLocalDescription().then(function () {
+            return new Promise(function (done) {
+                if (p.pc.iceGatheringState === 'complete') { done(); return; }
+                p.pc.addEventListener('icegatheringstatechange', function () { if (p.pc.iceGatheringState === 'complete') { done(); } });
+                setTimeout(done, 2500);
+            });
+        }).then(function () {
+            if (v.peers[id] !== p) { return null; }
+            return send('POST', 'Voice/' + v.id + '/Signal', { to: id, data: JSON.stringify(p.pc.localDescription) });
+        });
+    }
+    function call(v, id, tries) {
+        var p = connect(v, id);
+        function again() {
+            if (voice !== v || v.peers[id] !== p || p.pc.connectionState === 'connected') { return; }
+            if (tries < 2) { call(v, id, tries + 1); return; }
+            hangUp(v, id);
+            toast('Could not connect voice with someone. Their network may block it.');
+        }
+        p.pc.onconnectionstatechange = function () { if (p.pc.connectionState === 'failed') { again(); } };
+        p.timer = setTimeout(again, 15000);
+        describe(v, id, p).catch(function () { });
+    }
+    function onSignal(from, to, data) {
+        var v = voice;
+        if (!v || v.id !== to) { return; } // for another tab
+        var d = JSON.parse(data), p = v.peers[from];
+        if (d.type === 'offer') {
+            p = connect(v, from);
+            p.pc.setRemoteDescription(d).then(function () { return describe(v, from, p); }).catch(function (e) { console.debug('[Watch Team] voice', e); });
+        } else if (p && p.pc.signalingState === 'have-local-offer') {
+            p.pc.setRemoteDescription(d).catch(function (e) { console.debug('[Watch Team] voice', e); });
+        }
+    }
+    // The server's list decides who may be connected, so someone removed from the team is cut off.
+    function syncVoice() {
+        var v = voice;
+        if (!v || !v.id) { return; }
+        var t = team(v.team), list = t && state.voice ? t.voice.map(function (x) { return x.id; }) : null;
+        if (!list || (list.indexOf(v.id) < 0 && Date.now() - v.at > 8000)) {
+            endVoice();
+            toast('You left the voice chat.');
+            return;
+        }
+        Object.keys(v.peers).forEach(function (id) {
+            var p = v.peers[id];
+            if (list.indexOf(id) >= 0) { p.seen = true; } else if (p.seen || Date.now() - p.at > 15000) { hangUp(v, id); }
+        });
+    }
+
     /* ---------- chat (shared by panel, member player and owner's player) ---------- */
 
     function chatBox(id) {
-        var root = el('div', 'wt-chat'), lines = el('div', 'wt-lines'), form = el('form', 'wt-send'), input = el('input'), last = -1;
+        var root = el('div', 'wt-chat'), here = el('div'), hereKey = '', lines = el('div', 'wt-lines'), form = el('form', 'wt-send'), input = el('input'), last = -1;
         lines.setAttribute('role', 'log');
         lines.setAttribute('aria-live', 'polite');
         input.placeholder = 'Message the team';
@@ -241,7 +433,7 @@
         var go = iconButton('send', 'Send', function () { });
         go.type = 'submit';
         add(form, input, go);
-        add(root, lines, form);
+        add(root, here, lines, form);
         form.addEventListener('submit', function (e) {
             e.preventDefault();
             var text = input.value.trim();
@@ -255,6 +447,8 @@
         function draw() {
             var t = team(id);
             if (!t) { return; }
+            var key = JSON.stringify([watching(t), t.voice, voice && [voice.team, voice.id, voice.muted], state.voice]);
+            if (key !== hereKey) { hereKey = key; here.textContent = ''; add(here, presence(t)); }
             var newest = t.chat.length ? t.chat[t.chat.length - 1].id : 0;
             if (newest !== last) {
                 var atEnd = last < 0 || lines.scrollHeight - lines.scrollTop - lines.clientHeight < 60;
@@ -295,8 +489,8 @@
         if (view.id && !team(view.id)) { view = { name: 'home' }; }
         // Redraw only on real changes, so typing and focus are never interrupted.
         var key = JSON.stringify([view, people, state.invites, state.teams.map(function (t) {
-            return [t.id, t.name, t.sharing, t.members, t.invited, t.stream && [t.stream.id, t.stream.title], view.name === 'chat' ? 0 : unread(t)];
-        })]);
+            return [t.id, t.name, t.sharing, t.members, t.invited, t.stream && [t.stream.id, t.stream.title], t.viewers, t.voice, view.name === 'chat' ? 0 : unread(t)];
+        }), voice && [voice.team, voice.id, voice.muted], state.voice]);
         if (key === panelKey) { return; }
         panelKey = key;
         var draft = panel.querySelector('input'), value = draft ? draft.value : '', focused = draft && document.activeElement === draft, kind = draft && draft.placeholder;
@@ -329,6 +523,7 @@
                 add(card, add(el('div', 'wt-row'), el('span', 'wt-live'), el('span', 'wt-grow', t.stream.allowed ? t.stream.title : 'Watching something you can’t open'),
                     t.stream.allowed ? button('Join', 'wt-main', function () { join(t.id); }) : null));
             }
+            add(card, presence(t));
             var leave = button('Leave team', 'wt-text', confirmClick('Tap again to leave', function () { act('POST', 'Teams/' + t.id + '/Leave'); }));
             add(panel, add(card, leave));
         });
@@ -355,7 +550,7 @@
         sw.appendChild(el('span'));
         sw.addEventListener('click', function () { act('POST', 'Teams/' + t.id + '/Sharing', { on: !t.sharing }); });
         add(panel, add(el('div', 'wt-row'), add(el('div', 'wt-grow'), el('div', '', 'Share what I watch'),
-            el('div', 'wt-dim', t.sharing ? 'From the next video you start' : 'Off: you watch alone')), sw));
+            el('div', 'wt-dim', t.sharing ? 'From the next video you start' : 'Off: you watch alone')), sw), presence(t));
         t.members.forEach(function (p) { add(panel, personRow(t, p, null, 'Remove')); });
         t.invited.forEach(function (p) { add(panel, personRow(t, p, 'Invited', 'Cancel')); });
         add(panel, add(el('div', 'wt-acts'),
@@ -510,17 +705,18 @@
         video.disablePictureInPicture = true;
         video.volume = Math.min(1, Math.max(0, parseFloat(store('volume') || '1')));
 
-        var title = el('div', 'wt-title'), sub = el('div', 'wt-dim'), stack = el('div', 'wt-stack'), time = el('span', 'wt-time');
+        var title = el('div', 'wt-title'), sub = el('div', 'wt-dim'), who = el('div', 'wt-dim'), stack = el('div', 'wt-stack'), time = el('span', 'wt-time');
         var pause = iconButton('pause', 'Pause for everyone', togglePause);
         var mute = iconButton('volume', 'Mute', function () { video.muted = !video.muted; });
         var volume = el('input');
         volume.type = 'range'; volume.min = 0; volume.max = 1; volume.step = 0.05; volume.value = video.volume;
         volume.setAttribute('aria-label', 'Volume');
         volume.addEventListener('input', function () { video.volume = +volume.value; video.muted = false; store('volume', volume.value); });
+        var mic = iconButton('mic', 'Join voice', function () { if (voice && voice.team === id) { toggleMute(); } else { joinVoice(id); } });
         var talk = iconButton('chat', 'Chat', toggleChat);
         var full = root.requestFullscreen ? iconButton('full', 'Fullscreen', toggleFull) : null; // iPhone has none for pages
-        var top = add(el('div', 'wt-top'), add(el('div', 'wt-grow'), title, sub), stack);
-        var bot = add(el('div', 'wt-bot'), pause, time, el('span', 'wt-grow'), mute, volume, talk, full, iconButton('leave', 'Leave', leave));
+        var top = add(el('div', 'wt-top'), add(el('div', 'wt-grow'), title, sub, who), stack);
+        var bot = add(el('div', 'wt-bot'), pause, time, el('span', 'wt-grow'), mute, volume, mic, talk, full, iconButton('leave', 'Leave', leave));
         add(stage, video, add(el('div', 'wt-note'), note), top, bot);
         document.body.appendChild(add(root, stage));
 
@@ -649,8 +845,12 @@
                 if (!t) { leave(); toast('You are no longer in this team.'); return; }
                 if (s && !s.allowed) { leave(); toast(t.owner.name + ' switched to something your account can’t open.'); return; }
                 stack.textContent = '';
-                add(stack, avatar(t.owner));
-                t.viewers.forEach(function (p) { if (p.id !== t.owner.id) { add(stack, avatar(p)); } });
+                watching(t).forEach(function (p) { add(stack, avatar(p)); });
+                who.textContent = s ? 'Watching: ' + names(watching(t)) : '';
+                var inVoice = voice && voice.team === id;
+                mic.hidden = !state.voice;
+                mic.classList.toggle('wt-on', !!inVoice && !voice.muted);
+                setIcon(mic, inVoice && voice.muted ? 'micOff' : 'mic', !inVoice ? 'Join voice' : voice.muted ? 'Unmute' : 'Mute');
                 talk.classList.toggle('wt-new', !side && unread(t));
                 if (!s) {
                     // Between episodes there is a short gap, so wait before giving up.
@@ -661,7 +861,7 @@
                 }
                 endedAt = 0;
                 title.textContent = s.title;
-                sub.textContent = [s.subtitle, 'with ' + t.owner.name].filter(Boolean).join(' · ');
+                sub.textContent = s.subtitle || '';
                 setIcon(pause, s.playing ? 'pause' : 'play', s.playing ? 'Pause for everyone' : 'Resume for everyone');
                 lastSeek = 0;
                 if (playing !== s.id) { open(s); }
@@ -703,9 +903,6 @@
         ] }],
         SubtitleProfiles: [{ Format: 'vtt', Method: 'External' }]
     };
-    // shortcut: fixed 10 Mbps cap for the shared stream, make it a setting if members ask for more or less.
-    var MAX_BITRATE = 10000000;
-
     var shared = null, bound = null, busy = false, again = false, lastBeat = 0;
 
     function sharingTeam() { var t = ownTeam(); return t && t.sharing && t.members.length ? t : null; }
@@ -726,7 +923,7 @@
                         q.EnableDirectPlay = false;
                         q.EnableDirectStream = false;
                         q.AlwaysBurnInSubtitleWhenTranscoding = false;
-                        q.MaxStreamingBitrate = Math.min(q.MaxStreamingBitrate || MAX_BITRATE, MAX_BITRATE);
+                        q.MaxStreamingBitrate = Math.min(q.MaxStreamingBitrate || state.maxBitrate, state.maxBitrate);
                         body = JSON.stringify(q);
                         this.addEventListener('load', function () { onPlaybackInfo(this); });
                     }
@@ -788,8 +985,10 @@
     window.addEventListener('pagehide', function (e) {
         var t = ownTeam(), c = client();
         // Other plugins dispatch this event themselves while the page stays open.
-        if (!e.isTrusted || !t || !shared || !bound) { return; }
-        fetch(c.getUrl('WatchTeam/Teams/' + t.id + '/Stream'), { method: 'DELETE', keepalive: true, headers: { Authorization: 'MediaBrowser Token="' + c.accessToken() + '"' } });
+        if (!e.isTrusted) { return; }
+        if (voice && voice.id) { bye('Voice/' + voice.id); }
+        if (t && shared && bound) { bye('Teams/' + t.id + '/Stream'); }
+        function bye(path) { fetch(c.getUrl('WatchTeam/' + path), { method: 'DELETE', keepalive: true, headers: { Authorization: 'MediaBrowser Token="' + c.accessToken() + '"' } }); }
     });
 
     // Chat for the owner, on top of Jellyfin's own player.
@@ -800,18 +999,20 @@
             b = iconButton('chat', 'Team chat', function () { toggleDrawer(t.id); });
             b.id = 'wt-osd';
             b.className = 'wt wt-i';
+            b.insertBefore(el('span', 'wt-stack'), b.firstChild);
             document.body.appendChild(b);
         }
         b.classList.toggle('wt-new', !d && unread(t));
-        var n = t.viewers.filter(function (p) { return p.id !== state.me; }).length;
-        setLabel(b, 'Team chat, ' + n + ' watching with you');
+        var others = t.viewers.filter(function (p) { return p.id !== state.me; }), stack = b.firstChild;
+        stack.textContent = '';
+        others.slice(0, 5).forEach(function (p) { add(stack, avatar(p)); });
+        setLabel(b, 'Team chat. ' + (others.length ? 'Watching with you: ' + names(others) : 'Nobody has joined yet'));
     }
     function toggleDrawer(id) {
         var d = document.getElementById('wt-drawer');
         if (d) { d.remove(); return; }
-        var t = team(id), box = chatBox(id), stack = el('div', 'wt-stack');
-        t.viewers.forEach(function (p) { if (p.id !== state.me) { add(stack, avatar(p)); } });
-        d = add(el('div', 'wt wt-side'), add(el('div', 'wt-row'), el('h2', 'wt-grow', 'Chat'), stack, iconButton('close', 'Hide chat', function () { d.remove(); })), box.root);
+        var box = chatBox(id);
+        d = add(el('div', 'wt wt-side'), add(el('div', 'wt-row'), el('h2', 'wt-grow', 'Chat'), iconButton('close', 'Hide chat', function () { d.remove(); })), box.root);
         d.id = 'wt-drawer';
         document.body.appendChild(d);
         box.input.focus();
@@ -855,6 +1056,10 @@
     }
     function ensureButton() {
         var existing = document.getElementById('wt-btn');
+        if (!state || state.hidden) {
+            if (state && existing) { existing.remove(); closePanel(); }
+            return;
+        }
         if (existing && !hiddenByInlineStyle(existing)) { return; }
         var tray = findTray();
         if (!tray) { return; }
@@ -878,7 +1083,8 @@
         var id = userId();
         if (id !== user) {
             user = id;
-            state = null; shared = null; read = {}; dismissed = {}; answered = asked;
+            endVoice();
+            state = null; shared = null; read = {}; heard = {}; dismissed = {}; answered = asked;
             closePanel();
             var pop = document.getElementById('wt-pop');
             if (pop) { pop.remove(); }
@@ -889,12 +1095,18 @@
         var c = client();
         if (listening !== c && c.subscribe) {
             listening = c;
-            c.subscribe(['GeneralCommand'], function (m) { if (m.Data && m.Data.Name === 'WatchTeam') { lastPoll = Date.now(); refresh(); } });
+            c.subscribe(['GeneralCommand'], function (m) { 
+                if (!m.Data || m.Data.Name !== 'WatchTeam') { return; }
+                var a = m.Data.Arguments || {};
+                if (a.Voice) { onSignal(a.From, a.To, a.Voice); return; }
+                lastPoll = Date.now();
+                refresh();
+            });
         }
         ensureButton();
         watchOwnPlayer();
         // The server pushes changes. This slow poll only covers a dropped connection.
-        if (Date.now() - lastPoll > 20000 && (player || !document.hidden || !state)) { lastPoll = Date.now(); refresh(); }
+        if (Date.now() - lastPoll > 20000 && (player || voice || !document.hidden || !state)) { lastPoll = Date.now(); refresh(); }
     }
 
     var style = el('style');
