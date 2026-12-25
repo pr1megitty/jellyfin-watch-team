@@ -1,0 +1,62 @@
+# Watch Team
+
+A Jellyfin plugin for watching together in private teams, with chat. One person runs the team and picks
+what to watch. Everyone else gets a popup, taps **Join**, and sees exactly what the owner sees.
+
+## How it works
+
+1. Click the people icon in the header and create a team.
+2. Invite anyone from your server. Only the people you invite can see the team.
+3. Press play on anything. Your team gets a popup on their home screen.
+
+| | Team owner | Members |
+|---|---|---|
+| Choose what to watch, seek, audio, subtitles | yes | follow the owner |
+| Pause and resume for everyone | yes | yes |
+| Invite and remove people | yes | no |
+| Chat, volume, fullscreen, leave | yes | yes |
+
+## One transcode for everyone
+
+Members do not start their own stream. The server hands them the same video pieces it already made for
+the owner, so ten viewers cost the same CPU or GPU work as one. Your upload still grows with every
+viewer: five members at 8 Mbps need about 40 Mbps.
+
+To make one stream work in every browser, the owner's video is sent as H.264 and AAC stereo, up to 1080p
+and 10 Mbps, while sharing. A file that already fits is copied, not re-encoded. This applies whenever the
+owner has members and **Share what I watch** is on, even if nobody has joined yet. Switch it off to watch
+alone with normal playback.
+
+## Privacy
+
+- A team is invisible to everyone who is not in it or invited to it, including administrators in the web client.
+- Members cannot open, or see the title of, anything their own account has no access to.
+- Any signed-in user can see the names of the other users on the server when inviting.
+- Chat is kept in memory only. It is cleared 10 minutes after the owner stops, and when the server restarts.
+
+## Requirements
+
+- Jellyfin **12.x**
+- The **File Transformation** plugin (the same one the other PR1ME plugins use)
+
+It works where the Jellyfin web client plays the video itself, such as a browser. Native apps (Android TV,
+Swiftfin, Roku) do not show it.
+
+## Install
+
+1. In Jellyfin open **Dashboard > Plugins > Repositories**, click **+** and add:
+
+   `https://raw.githubusercontent.com/pr1megitty/jellyfin-watch-team/main/manifest.json`
+
+2. Open the **Catalogue**, install **Watch Team**, then restart Jellyfin.
+3. Hard-refresh the web client (Ctrl+F5). The people icon appears in the header.
+
+## Releasing
+
+Run the **Build & Release** workflow in the Actions tab with a new version number. It runs the tests,
+builds the plugin, creates the release and updates `manifest.json`.
+
+## Credits
+
+Video playback for members uses [hls.js](https://github.com/video-dev/hls.js) (Apache-2.0, see
+`src/web/hls.js-LICENSE`).

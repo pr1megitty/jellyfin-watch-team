@@ -1,0 +1,907 @@
+/* Watch Team - injected into jellyfin-web by the Watch Team plugin. */
+(function () {
+    'use strict';
+    if (window.__watchTeam) { return; }
+    window.__watchTeam = true;
+
+    var SCRIPT_URL = document.currentScript && document.currentScript.src;
+
+    function svg(path, size) { return '<svg width="' + (size || 22) + '" height="' + (size || 22) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg>'; }
+    var ICON = {
+        team: svg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.4A6.5 6.5 0 0 1 21.5 20"/>'),
+        close: svg('<path d="M6 6l12 12M18 6 6 18"/>', 18),
+        back: svg('<path d="M15 5l-7 7 7 7"/>', 18),
+        chat: svg('<path d="M21 12a8 8 0 0 1-8 8H4l2-3.5A8 8 0 1 1 21 12z"/>'),
+        send: svg('<path d="M4 12h15M13 6l6 6-6 6"/>', 18),
+        play: svg('<path d="M7 4.5v15l12-7.5z" fill="currentColor"/>', 26),
+        pause: svg('<path d="M8 5v14M16 5v14" stroke-width="4"/>', 26),
+        volume: svg('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>'),
+        muted: svg('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5"/>'),
+        full: svg('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'),
+        leave: svg('<path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/>')
+    };
+    var CSS = [
+        '.wt{--wt-accent:var(--jf-palette-primary-main,#00a4dc);color:#f2eff0;font-family:inherit;box-sizing:border-box;font-size:14px;line-height:1.4}',
+        '.wt *{box-sizing:border-box}',
+        '.wt-ico{display:inline-flex;line-height:0}',
+        '#wt-btn{position:relative;color:inherit;overflow:visible!important;contain:none!important}',
+        '.MuiToolbar-root #wt-btn{display:inline-flex!important;align-items:center;justify-content:center;width:48px!important;height:48px!important;padding:0!important;margin:0!important;border:0;border-radius:50%;background:transparent;cursor:pointer}',
+        '.MuiToolbar-root #wt-btn:hover{background:rgba(255,255,255,.08)}',
+        '.osdHeader #wt-btn{display:none!important}',
+        '#wt-btn i{position:absolute;right:8px;top:8px;width:10px;height:10px;border-radius:50%;background:#ff5c7a;display:none}',
+        '#wt-btn.wt-new i{display:block}',
+        '.wt-tray{display:flex;align-items:center}',
+        '.wt button{font:inherit;color:inherit;cursor:pointer}',
+        '.wt :focus-visible,#wt-btn:focus-visible{outline:2px solid #fff;outline-offset:2px}',
+        '.wt-b{border:0;border-radius:10px;padding:9px 16px;background:rgba(255,255,255,.1);font-weight:600;white-space:nowrap}',
+        '.wt-b:hover{background:rgba(255,255,255,.18)}',
+        '.wt-b.wt-main{background:#fff;color:#141112}',
+        '.wt-b.wt-main:hover{background:#e4dfe0}',
+        '.wt-b.wt-text{background:transparent;color:#b9b0b2;padding:9px 8px}',
+        '.wt-b.wt-text:hover{color:#fff}',
+        '.wt-b:disabled{opacity:.5;cursor:default}',
+        '.wt-i{border:0;background:transparent;width:40px;height:40px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex:none;padding:0;position:relative}',
+        '.wt-i:hover{background:rgba(255,255,255,.12)}',
+        '.wt input{font:inherit;font-size:16px;color:#fff;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:9px 12px;min-width:0;flex:1;width:100%}',
+        '.wt input::placeholder{color:#a0979a}',
+        '#wt-panel{position:fixed;z-index:100001;width:360px;max-width:calc(100vw - 16px);max-height:min(620px,calc(100vh - 80px));overflow-y:auto;padding:16px;background:rgba(24,18,20,.97);border:1px solid rgba(255,255,255,.1);border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,.5);animation:wtIn .18s ease-out}',
+        '@media(max-width:699px){#wt-panel{left:0!important;right:0!important;top:auto!important;bottom:0;width:auto;max-width:none;max-height:85vh;border-radius:18px 18px 0 0;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}}',
+        '@keyframes wtIn{from{opacity:0;transform:translateY(8px)}}',
+        '.wt-row{display:flex;align-items:center;gap:10px;min-height:44px}',
+        '.wt-row>.wt-grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+        '.wt-dim{color:#b9b0b2;font-size:13px}',
+        '.wt h2{margin:0;font-size:17px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+        '.wt h3{margin:18px 0 4px;font-size:13px;font-weight:600;color:#b9b0b2}',
+        '.wt p{margin:4px 0 12px;color:#cfc7c9}',
+        '.wt-card{padding:12px;border-radius:12px;background:rgba(255,255,255,.06);margin-top:10px}',
+        '.wt-av{position:relative;width:32px;height:32px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex:none;color:#fff;background-size:cover}',
+        '.wt-av img{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover}',
+        '.wt-live{display:inline-block;width:8px;height:8px;border-radius:50%;background:#4ade80;flex:none}',
+        '.wt-sw{width:44px;height:26px;border-radius:13px;border:0;padding:3px;background:rgba(255,255,255,.2);flex:none;transition:background .15s}',
+        '.wt-sw span{display:block;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .15s}',
+        '.wt-sw[aria-checked=true]{background:#22a55b}',
+        '.wt-sw[aria-checked=true] span{transform:translateX(18px)}',
+        '#wt-pop{position:fixed;z-index:100005;right:20px;bottom:calc(20px + env(safe-area-inset-bottom,0px));width:340px;max-width:calc(100vw - 24px);padding:14px;display:flex;gap:14px;background:rgba(24,18,20,.97);border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,.5);animation:wtIn .25s ease-out}',
+        '@media(max-width:699px){#wt-pop{left:12px;right:12px;width:auto;max-width:none}}',
+        '#wt-pop img{width:64px;height:96px;object-fit:cover;border-radius:8px;flex:none}',
+        '#wt-pop b{display:block;font-size:16px;margin:2px 0;overflow-wrap:anywhere}',
+        '.wt-acts{display:flex;gap:8px;margin-top:10px}',
+        '.wt-chat{display:flex;flex-direction:column;min-height:0;flex:1}',
+        '.wt-lines{flex:1;overflow-y:auto;min-height:120px;padding:4px 0;overscroll-behavior:contain}',
+        '#wt-panel .wt-lines{height:320px;flex:none}',
+        '.wt-line{margin:10px 0;overflow-wrap:anywhere}',
+        '.wt-line b{font-size:13px;color:#b9b0b2;font-weight:600;display:block}',
+        '.wt-line.wt-sys{color:#b9b0b2;font-size:13px}',
+        '.wt-send{display:flex;gap:8px;padding-top:10px}',
+        '#wt-player{position:fixed;inset:0;z-index:100010;background:#000;display:flex}',
+        '.wt-stage{position:relative;flex:1;min-width:0;overflow:hidden}',
+        '.wt-stage video{width:100%;height:100%;object-fit:contain;display:block;background:#000}',
+        '.wt-stage video::cue{background:rgba(0,0,0,.55);font-size:90%}',
+        '.wt-stage video::-webkit-media-text-track-container{transform:translateY(-72px);transition:transform .25s}',
+        '.wt-idle .wt-stage video::-webkit-media-text-track-container{transform:none}',
+        '.wt-top,.wt-bot{position:absolute;left:0;right:0;display:flex;align-items:center;gap:8px;padding:16px 20px;transition:opacity .25s;z-index:2}',
+        '.wt-top{top:0;padding-top:calc(16px + env(safe-area-inset-top,0px));background:linear-gradient(rgba(0,0,0,.7),transparent)}',
+        '.wt-bot{bottom:0;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px));background:linear-gradient(transparent,rgba(0,0,0,.75))}',
+        '.wt-idle .wt-top,.wt-idle .wt-bot{opacity:0;pointer-events:none}',
+        '.wt-idle .wt-stage{cursor:none}',
+        '.wt-top .wt-grow,.wt-bot .wt-grow{flex:1;min-width:0}',
+        '.wt-title{font-size:17px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+        '.wt-stack{display:flex}.wt-stack .wt-av{margin-left:-8px;border:2px solid #111}',
+        '.wt-time{font-variant-numeric:tabular-nums;white-space:nowrap}',
+        '.wt-bot input[type=range]{width:90px;flex:none;padding:0;height:24px;accent-color:#fff;border:0;background:transparent}',
+        '@media(max-width:699px){.wt-bot input[type=range]{display:none}}',
+        '.wt-note{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:1}',
+        '.wt-note span{padding:10px 18px;border-radius:12px;background:rgba(0,0,0,.65);font-weight:600}',
+        '.wt-note span:empty{display:none}',
+        '.wt-side{width:300px;flex:none;display:flex;flex-direction:column;padding:16px;background:#161113;border-left:1px solid rgba(255,255,255,.08)}',
+        '@media(max-width:699px){#wt-player{flex-direction:column}.wt-side{width:auto;height:45%;border-left:0;border-top:1px solid rgba(255,255,255,.1);padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}}',
+        '#wt-osd{position:fixed;z-index:100003;right:20px;top:84px;background:rgba(24,18,20,.8);transition:opacity .25s}',
+        '#wt-osd:hover{background:rgba(24,18,20,1)}',
+        '.mouseIdle #wt-osd:not(:focus){opacity:0}',
+        '.wt-i.wt-new:after{content:"";position:absolute;right:6px;top:6px;width:9px;height:9px;border-radius:50%;background:#ff5c7a}',
+        '#wt-drawer{position:fixed;z-index:100004;right:0;top:0;bottom:0}',
+        '#wt-toast{position:fixed;z-index:100020;left:50%;bottom:90px;transform:translateX(-50%);padding:10px 18px;border-radius:12px;background:#241b1e;border:1px solid rgba(255,255,255,.14);max-width:90vw}',
+        '@media(prefers-reduced-motion:reduce){#wt-panel,#wt-pop{animation:none}.wt-top,.wt-bot,.wt-sw,.wt-sw span,#wt-osd{transition:none}}'
+    ].join('\n');
+
+    var state = null, clock = 0, asked = 0, answered = 0;
+    var btn = null, panel = null, view = { name: 'home' }, people = null;
+    var dismissed = {}, read = {}, player = null, chats = [];
+
+    /* ---------- helpers ---------- */
+
+    function client() { return window.ApiClient; }
+    function userId() { try { return client().getCurrentUserId() || null; } catch (e) { return null; } }
+    function el(tag, cls, text) {
+        var e = document.createElement(tag);
+        if (cls) { e.className = cls; }
+        if (text !== undefined && text !== null) { e.textContent = text; }
+        return e;
+    }
+    function add(parent) {
+        for (var i = 1; i < arguments.length; i++) { if (arguments[i]) { parent.appendChild(arguments[i]); } }
+        return parent;
+    }
+    function icon(markup) { var s = el('span', 'wt-ico'); s.innerHTML = markup; return s; } // constant markup only
+    function button(label, cls, onClick) {
+        var b = el('button', 'wt-b ' + (cls || ''), label);
+        b.type = 'button';
+        b.addEventListener('click', onClick);
+        return b;
+    }
+    function iconButton(name, label, onClick) {
+        var b = el('button', 'wt-i');
+        b.type = 'button';
+        b.appendChild(icon(ICON[name]));
+        setLabel(b, label);
+        b.addEventListener('click', onClick);
+        return b;
+    }
+    function setLabel(b, label) { b.title = label; b.setAttribute('aria-label', label); }
+    function setIcon(b, name, label) {
+        if (b.dataset.icon !== name) { b.dataset.icon = name; b.firstChild.innerHTML = ICON[name]; }
+        setLabel(b, label);
+    }
+    function avatar(p) {
+        var n = 0;
+        for (var i = 0; i < p.id.length; i++) { n = (n * 31 + p.id.charCodeAt(i)) % 360; }
+        var a = el('span', 'wt-av', p.name.charAt(0).toUpperCase());
+        a.style.backgroundColor = 'hsl(' + n + ',45%,38%)';
+        a.title = p.name;
+        if (p.image) {
+            var img = el('img');
+            img.alt = '';
+            img.src = client().getUrl('UserImage', { userId: p.id });
+            img.onerror = function () { img.remove(); };
+            a.appendChild(img);
+        }
+        return a;
+    }
+    function clockText(sec) {
+        sec = Math.max(0, Math.floor(sec));
+        var h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s = sec % 60;
+        return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (s < 10 ? '0' : '') + s;
+    }
+    function toast(text) {
+        var old = document.getElementById('wt-toast');
+        if (old) { old.remove(); }
+        var t = el('div', 'wt', text);
+        t.id = 'wt-toast';
+        t.setAttribute('role', 'status');
+        document.body.appendChild(t);
+        setTimeout(function () { t.remove(); }, 4000);
+    }
+    function store(key, value) {
+        try {
+            if (value === undefined) { return window.localStorage.getItem('wt-' + key); }
+            window.localStorage.setItem('wt-' + key, value);
+        } catch (e) { /* private mode */ }
+        return null;
+    }
+
+    /* ---------- server ---------- */
+
+    function send(method, path, body) {
+        var c = client();
+        return fetch(c.getUrl('WatchTeam/' + path), {
+            method: method,
+            headers: { Authorization: 'MediaBrowser Token="' + c.accessToken() + '"', 'Content-Type': 'application/json' },
+            body: body === undefined ? undefined : JSON.stringify(body)
+        }).then(function (r) {
+            if (!r.ok) { var e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+            return r.status === 204 ? null : r.json();
+        });
+    }
+    function act(method, path, body) {
+        return send(method, path, body).then(function () { return refresh(); }, function () { toast('That did not work. Please try again.'); return refresh(); });
+    }
+    function refresh(left) {
+        if (!userId()) { state = null; return Promise.resolve(); }
+        var ask = ++asked, sent = Date.now();
+        return send('GET', 'State' + (player || left ? '?watching=' + (player ? player.id : left) : '')).then(function (s) {
+            if (ask < answered) { return; } // a newer answer is already on screen
+            answered = ask;
+            clock = s.now - (sent + Date.now()) / 2;
+            state = s;
+            update();
+        }, function () { /* offline: the next poll tries again */ });
+    }
+    function team(id) { return state && state.teams.filter(function (t) { return t.id === id; })[0]; }
+    function ownTeam() { return state && state.teams.filter(function (t) { return t.isOwner; })[0]; }
+    function livePosition(s) { return s.playing ? s.position + (Date.now() + clock - s.at) / 1000 * s.rate : s.position; }
+
+    function lastLine(t) { var c = t.chat.filter(function (l) { return !l.system && l.user && l.user.id !== state.me; }); return c.length ? c[c.length - 1].id : 0; }
+    function unread(t) { return lastLine(t) > (read[t.id] || 0); }
+
+    function update() {
+        state.teams.forEach(function (t) { if (!(t.id in read)) { read[t.id] = +store('read-' + t.id) || 0; } });
+        chats = chats.filter(function (c) { return c.root.isConnected; });
+        chats.forEach(function (c) { c.draw(); });
+        if (btn) {
+            var news = state.invites.length > 0 || state.teams.some(function (t) { return unread(t) || (t.stream && !t.isOwner); });
+            btn.classList.toggle('wt-new', news);
+            setLabel(btn, news ? 'Watch Team, something new' : 'Watch Team');
+        }
+        if (panel) { renderPanel(); }
+        if (player) { player.update(); }
+        showPopup();
+        ownerButton();
+    }
+
+    /* ---------- chat (shared by panel, member player and owner's player) ---------- */
+
+    function chatBox(id) {
+        var root = el('div', 'wt-chat'), lines = el('div', 'wt-lines'), form = el('form', 'wt-send'), input = el('input'), last = -1;
+        lines.setAttribute('role', 'log');
+        lines.setAttribute('aria-live', 'polite');
+        input.placeholder = 'Message the team';
+        input.setAttribute('aria-label', 'Message the team');
+        input.maxLength = 500;
+        input.autocomplete = 'off';
+        var go = iconButton('send', 'Send', function () { });
+        go.type = 'submit';
+        add(form, input, go);
+        add(root, lines, form);
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var text = input.value.trim();
+            if (!text) { return; }
+            input.value = '';
+            send('POST', 'Teams/' + id + '/Chat', { text: text }).then(function () { return refresh(); }, function () {
+                input.value = text;
+                toast('Message not sent. Please try again.');
+            });
+        });
+        function draw() {
+            var t = team(id);
+            if (!t) { return; }
+            var newest = t.chat.length ? t.chat[t.chat.length - 1].id : 0;
+            if (newest !== last) {
+                var atEnd = last < 0 || lines.scrollHeight - lines.scrollTop - lines.clientHeight < 60;
+                last = newest;
+                lines.textContent = '';
+                if (!t.chat.length) { add(lines, el('p', 'wt-dim', 'No messages yet. Say hi.')); }
+                t.chat.forEach(function (l) {
+                    var name = l.user ? l.user.name : 'Someone';
+                    if (l.system) { add(lines, el('div', 'wt-line wt-sys', name + ' ' + l.text)); return; }
+                    add(lines, add(el('div', 'wt-line'), el('b', '', name), document.createTextNode(l.text)));
+                });
+                if (atEnd) { lines.scrollTop = lines.scrollHeight; }
+            }
+            read[id] = lastLine(t);
+            store('read-' + id, read[id]);
+        }
+        var box = { root: root, input: input, draw: draw };
+        chats.push(box);
+        draw();
+        setTimeout(function () { lines.scrollTop = lines.scrollHeight; }, 0);
+        return box;
+    }
+
+    /* ---------- panel ---------- */
+
+    function head(title, back) {
+        var h = el('div', 'wt-row');
+        if (back) { add(h, iconButton('back', 'Back', function () { show('home'); })); }
+        var t = el('h2', 'wt-grow', title);
+        return add(h, t, iconButton('close', 'Close', closePanel));
+    }
+    function show(name, id) { view = { name: name, id: id }; panelKey = ''; renderPanel(); }
+
+    var panelKey = '';
+    function renderPanel() {
+        if (!panel) { return; }
+        if (!state) { panel.textContent = ''; add(panel, head('Watch Team'), el('p', '', 'Loading…')); return; }
+        if (view.id && !team(view.id)) { view = { name: 'home' }; }
+        // Redraw only on real changes, so typing and focus are never interrupted.
+        var key = JSON.stringify([view, people, state.invites, state.teams.map(function (t) {
+            return [t.id, t.name, t.sharing, t.members, t.invited, t.stream && [t.stream.id, t.stream.title], view.name === 'chat' ? 0 : unread(t)];
+        })]);
+        if (key === panelKey) { return; }
+        panelKey = key;
+        var draft = panel.querySelector('input'), value = draft ? draft.value : '', focused = draft && document.activeElement === draft, kind = draft && draft.placeholder;
+        panel.textContent = '';
+        ({ home: drawHome, chat: drawChat, invite: drawInvite })[view.name]();
+        var again = panel.querySelector('input');
+        if (again && again.placeholder === kind) {
+            again.value = value;
+            again.dispatchEvent(new Event('input'));
+            if (focused) { again.focus(); }
+        }
+    }
+
+    function drawHome() {
+        add(panel, head('Watch Team'));
+        state.invites.forEach(function (i) {
+            var acts = add(el('div', 'wt-acts'),
+                button('Join team', 'wt-main', function () { act('POST', 'Teams/' + i.id + '/Accept'); }),
+                button('Decline', '', function () { act('POST', 'Teams/' + i.id + '/Leave'); }));
+            add(panel, add(el('div', 'wt-card'), el('div', '', i.owner.name + ' invited you to ' + i.name), acts));
+        });
+        var own = ownTeam();
+        if (own) { drawOwn(own); } else { drawCreate(); }
+        var others = state.teams.filter(function (t) { return !t.isOwner; });
+        if (others.length) { add(panel, el('h3', '', 'Teams you joined')); }
+        others.forEach(function (t) {
+            var card = add(el('div', 'wt-card'), add(el('div', 'wt-row'), avatar(t.owner),
+                add(el('div', 'wt-grow'), el('div', '', t.name), el('div', 'wt-dim', 'Run by ' + t.owner.name)), chatButton(t)));
+            if (t.stream) {
+                add(card, add(el('div', 'wt-row'), el('span', 'wt-live'), el('span', 'wt-grow', t.stream.allowed ? t.stream.title : 'Watching something you can’t open'),
+                    t.stream.allowed ? button('Join', 'wt-main', function () { join(t.id); }) : null));
+            }
+            var leave = button('Leave team', 'wt-text', confirmClick('Tap again to leave', function () { act('POST', 'Teams/' + t.id + '/Leave'); }));
+            add(panel, add(card, leave));
+        });
+    }
+
+    function drawCreate() {
+        var form = el('form', 'wt-row'), name = el('input');
+        name.placeholder = 'Team name';
+        name.setAttribute('aria-label', 'Team name');
+        name.maxLength = 40;
+        var go = button('Create', 'wt-main', function () { });
+        go.type = 'submit';
+        form.addEventListener('submit', function (e) { e.preventDefault(); go.disabled = true; act('POST', 'Teams', { name: name.value }); });
+        add(panel, el('p', '', 'Create a team, invite people, then press play on anything. They get a popup to join you.'), add(form, name, go));
+    }
+
+    function drawOwn(t) {
+        add(panel, add(el('div', 'wt-row'), add(el('div', 'wt-grow'), el('div', '', t.name), el('div', 'wt-dim', 'Your team')), chatButton(t)));
+        var sw = el('button', 'wt-sw');
+        sw.type = 'button';
+        sw.setAttribute('role', 'switch');
+        sw.setAttribute('aria-checked', String(t.sharing));
+        sw.setAttribute('aria-label', 'Share what I watch');
+        sw.appendChild(el('span'));
+        sw.addEventListener('click', function () { act('POST', 'Teams/' + t.id + '/Sharing', { on: !t.sharing }); });
+        add(panel, add(el('div', 'wt-row'), add(el('div', 'wt-grow'), el('div', '', 'Share what I watch'),
+            el('div', 'wt-dim', t.sharing ? 'From the next video you start' : 'Off: you watch alone')), sw));
+        t.members.forEach(function (p) { add(panel, personRow(t, p, null, 'Remove')); });
+        t.invited.forEach(function (p) { add(panel, personRow(t, p, 'Invited', 'Cancel')); });
+        add(panel, add(el('div', 'wt-acts'),
+            button('Invite people', 'wt-main', function () {
+                people = null;
+                show('invite', t.id);
+                send('GET', 'Users').then(function (list) { people = list; renderPanel(); }, function () { toast('Could not load the user list.'); });
+            }),
+            button('Delete team', 'wt-text', confirmClick('Tap again to delete', function () { act('DELETE', 'Teams/' + t.id); }))));
+    }
+
+    function personRow(t, p, note, action) {
+        return add(el('div', 'wt-row'), avatar(p), el('span', 'wt-grow', p.name), note ? el('span', 'wt-dim', note) : null,
+            button(action, 'wt-text', function () { act('POST', 'Teams/' + t.id + '/Remove', { userId: p.id }); }));
+    }
+    function confirmClick(label, fn) {
+        return function (e) {
+            if (e.currentTarget.dataset.sure) { fn(); return; }
+            e.currentTarget.dataset.sure = '1';
+            e.currentTarget.textContent = label;
+        };
+    }
+    function chatButton(t) {
+        var b = iconButton('chat', unread(t) ? 'Chat, new messages' : 'Chat', function () { show('chat', t.id); });
+        b.classList.toggle('wt-new', unread(t));
+        return b;
+    }
+    function drawChat() {
+        var box = chatBox(view.id);
+        add(panel, head(team(view.id).name, true), box.root);
+        if (window.matchMedia('(min-width:700px)').matches) { box.input.focus(); }
+    }
+    function drawInvite() {
+        var t = team(view.id), search = el('input'), list = el('div');
+        add(panel, head('Invite people', true));
+        if (!people) { add(panel, el('p', '', 'Loading…')); return; }
+        search.placeholder = 'Search';
+        search.setAttribute('aria-label', 'Search people');
+        var free = people.filter(function (p) { return !t.members.concat(t.invited).some(function (m) { return m.id === p.id; }); });
+        function draw() {
+            var q = search.value.trim().toLowerCase();
+            var hits = free.filter(function (p) { return p.name.toLowerCase().indexOf(q) >= 0; });
+            list.textContent = '';
+            hits.forEach(function (p) {
+                add(list, add(el('div', 'wt-row'), avatar(p), el('span', 'wt-grow', p.name),
+                    button('Invite', '', function (e) { e.currentTarget.disabled = true; act('POST', 'Teams/' + t.id + '/Invite', { userId: p.id }); })));
+            });
+            if (!hits.length) { add(list, el('p', '', q ? 'Nobody matches that name.' : 'Everyone is already in your team or invited.')); }
+        }
+        search.addEventListener('input', draw);
+        add(panel, search, list);
+        draw();
+    }
+
+    function place() {
+        if (!panel || !btn) { return; }
+        var r = btn.getBoundingClientRect();
+        panel.style.top = (r.bottom + 8) + 'px';
+        panel.style.left = Math.max(8, Math.min(r.right - 360, window.innerWidth - 368)) + 'px';
+    }
+    function openPanel(name, id) {
+        if (!panel) {
+            panel = el('div', 'wt');
+            panel.id = 'wt-panel';
+            panel.setAttribute('role', 'dialog');
+            panel.setAttribute('aria-label', 'Watch Team');
+            document.body.appendChild(panel);
+            document.addEventListener('mousedown', outside, true);
+            window.addEventListener('resize', place);
+            btn.setAttribute('aria-expanded', 'true');
+        }
+        place();
+        show(name || 'home', id);
+        refresh();
+    }
+    function closePanel() {
+        if (!panel) { return; }
+        panel.remove();
+        panel = null;
+        document.removeEventListener('mousedown', outside, true);
+        window.removeEventListener('resize', place);
+        if (btn) { btn.setAttribute('aria-expanded', 'false'); }
+    }
+    function outside(e) { if (panel && !panel.contains(e.target) && !btn.contains(e.target)) { closePanel(); } }
+
+    /* ---------- popup ---------- */
+
+    function onVideoPage() { return !!document.querySelector('.videoPlayerContainer video'); }
+
+    function showPopup() {
+        var pop = document.getElementById('wt-pop'), want = null;
+        if (!player && !onVideoPage()) {
+            state.invites.forEach(function (i) { if (!dismissed[i.id]) { want = { key: i.id, invite: i }; } });
+            state.teams.forEach(function (t) { if (t.stream && t.stream.allowed && !t.isOwner && !dismissed[t.stream.id]) { want = { key: t.stream.id, team: t }; } });
+        }
+        if (pop && want && pop.dataset.key === want.key) { return; }
+        if (pop) { pop.remove(); }
+        if (!want) { return; }
+        pop = el('div', 'wt');
+        pop.id = 'wt-pop';
+        pop.dataset.key = want.key;
+        pop.setAttribute('role', 'alertdialog');
+        pop.setAttribute('aria-label', want.team ? 'Watch together' : 'Team invitation');
+        var body = el('div'), acts = el('div', 'wt-acts');
+        function no() { dismissed[want.key] = true; pop.remove(); }
+        if (want.team) {
+            var t = want.team, img = el('img');
+            img.alt = '';
+            img.src = client().getUrl('Items/' + t.stream.itemId + '/Images/Primary', { maxHeight: 200 });
+            img.onerror = function () { img.remove(); };
+            add(pop, img);
+            add(body, el('div', 'wt-dim', t.owner.name + ' is watching'), el('b', '', t.stream.title), t.stream.subtitle ? el('div', 'wt-dim', t.stream.subtitle) : null);
+            add(acts, button('Join', 'wt-main', function () { no(); join(t.id); }), button('Not now', '', no));
+        } else {
+            add(body, el('div', 'wt-dim', want.invite.owner.name + ' invited you to'), el('b', '', want.invite.name));
+            add(acts, button('Join team', 'wt-main', function () { no(); act('POST', 'Teams/' + want.key + '/Accept'); }),
+                button('Decline', '', function () { no(); act('POST', 'Teams/' + want.key + '/Leave'); }));
+        }
+        document.body.appendChild(add(pop, add(body, acts)));
+    }
+
+    /* ---------- member player ---------- */
+
+    var hlsLoading = null;
+    function loadHls() {
+        hlsLoading = hlsLoading || new Promise(function (ok, fail) {
+            var s = el('script'), before = window.Hls;
+            s.src = SCRIPT_URL.replace('client.js', 'hls.js');
+            // Keep our copy private: Jellyfin's player uses the same global name.
+            s.onload = function () { var mine = window.Hls; window.Hls = before; ok(mine); };
+            s.onerror = function () { hlsLoading = null; fail(new Error('player did not load')); };
+            document.head.appendChild(s);
+        });
+        return hlsLoading;
+    }
+
+    function join(id) {
+        if (player) { return; }
+        closePanel();
+        player = makePlayer(id);
+        refresh();
+    }
+
+    function makePlayer(id) {
+        var root = el('div', 'wt'), stage = el('div', 'wt-stage'), video = el('video'), note = el('span'), side = null;
+        var hls = null, playing = null, subKey = '', lastSeek = 0, lastWake = 0, endedAt = 0, gone = false, opening = false;
+        root.id = 'wt-player';
+        root.setAttribute('role', 'dialog');
+        root.setAttribute('aria-label', 'Watching with your team');
+        video.playsInline = true;
+        video.setAttribute('playsinline', '');
+        video.disablePictureInPicture = true;
+        video.volume = Math.min(1, Math.max(0, parseFloat(store('volume') || '1')));
+
+        var title = el('div', 'wt-title'), sub = el('div', 'wt-dim'), stack = el('div', 'wt-stack'), time = el('span', 'wt-time');
+        var pause = iconButton('pause', 'Pause for everyone', togglePause);
+        var mute = iconButton('volume', 'Mute', function () { video.muted = !video.muted; });
+        var volume = el('input');
+        volume.type = 'range'; volume.min = 0; volume.max = 1; volume.step = 0.05; volume.value = video.volume;
+        volume.setAttribute('aria-label', 'Volume');
+        volume.addEventListener('input', function () { video.volume = +volume.value; video.muted = false; store('volume', volume.value); });
+        var talk = iconButton('chat', 'Chat', toggleChat);
+        var full = root.requestFullscreen ? iconButton('full', 'Fullscreen', toggleFull) : null; // iPhone has none for pages
+        var top = add(el('div', 'wt-top'), add(el('div', 'wt-grow'), title, sub), stack);
+        var bot = add(el('div', 'wt-bot'), pause, time, el('span', 'wt-grow'), mute, volume, talk, full, iconButton('leave', 'Leave', leave));
+        add(stage, video, add(el('div', 'wt-note'), note), top, bot);
+        document.body.appendChild(add(root, stage));
+
+        function wake() {
+            root.classList.remove('wt-idle');
+            lastWake = Date.now();
+        }
+        function keys(e) {
+            // Jellyfin's own shortcuts must not react underneath.
+            if (!root.contains(e.target) && e.target !== document.body) { return; }
+            e.stopPropagation();
+            wake();
+            if (/^(INPUT|BUTTON)$/.test(e.target.tagName) && e.key !== 'Escape') { return; }
+            if (e.key === ' ' || e.key === 'k') { e.preventDefault(); togglePause(); }
+            if (e.key === 'f' && full) { toggleFull(); }
+            if (e.key === 'm') { video.muted = !video.muted; }
+        }
+        function toggleFull() { if (document.fullscreenElement) { document.exitFullscreen(); } else { root.requestFullscreen().catch(function () { }); } }
+        function toggleChat() {
+            if (side) { side.remove(); side = null; return; }
+            var box = chatBox(id);
+            side = add(el('div', 'wt-side'), add(el('div', 'wt-row'), el('h2', 'wt-grow', 'Chat'), iconButton('close', 'Hide chat', toggleChat)), box.root);
+            root.appendChild(side);
+            talk.classList.remove('wt-new');
+            box.input.focus();
+        }
+        function togglePause() {
+            var t = team(id), s = t && t.stream;
+            if (!s) { return; }
+            s.position = livePosition(s); // react at once, the owner's player confirms a moment later
+            s.at = Date.now() + clock;
+            s.playing = !s.playing;
+            send('POST', 'Teams/' + id + '/Control', { playing: s.playing }).catch(function () { toast('Could not reach the team owner.'); refresh(); });
+            self.update();
+        }
+        function leave() {
+            gone = true;
+            player = null;
+            if (hls) { hls.destroy(); }
+            video.removeAttribute('src');
+            video.load();
+            clearInterval(timer);
+            window.removeEventListener('keydown', keys, true);
+            window.removeEventListener('hashchange', leave);
+            window.removeEventListener('popstate', leave);
+            if (document.fullscreenElement) { document.exitFullscreen(); }
+            root.remove();
+            refresh('00000000-0000-0000-0000-000000000000');
+        }
+
+        function open(s) {
+            playing = s.id;
+            opening = true;
+            subKey = '';
+            var c = client(), url = c.getUrl('WatchTeam/Teams/' + id + '/hls/' + s.id + '/main.m3u8');
+            loadHls().then(function (Hls) {
+                if (gone || playing !== s.id) { return; }
+                opening = false;
+                if (hls) { hls.destroy(); hls = null; }
+                if (!Hls.isSupported()) {
+                    video.src = url + '?ApiKey=' + encodeURIComponent(c.accessToken());
+                    video.addEventListener('loadedmetadata', function () { video.currentTime = Math.max(0, livePosition(s)); }, { once: true });
+                    return;
+                }
+                hls = new Hls({
+                    startPosition: Math.max(0, livePosition(s)),
+                    maxBufferLength: 20, maxMaxBufferLength: 30, backBufferLength: 60,
+                    fragLoadPolicy: { default: { maxTimeToFirstByteMs: 20000, maxLoadTimeMs: 60000, timeoutRetry: { maxNumRetry: 6, retryDelayMs: 500, maxRetryDelayMs: 4000 }, errorRetry: { maxNumRetry: 8, retryDelayMs: 500, maxRetryDelayMs: 4000 } } },
+                    xhrSetup: function (x) { x.setRequestHeader('Authorization', 'MediaBrowser Token="' + c.accessToken() + '"'); }
+                });
+                hls.on(Hls.Events.ERROR, function (_, d) {
+                    if (!d.fatal || gone) { return; }
+                    if (d.type === Hls.ErrorTypes.MEDIA_ERROR) { hls.recoverMediaError(); return; }
+                    setTimeout(function () { if (!gone && playing === s.id) { playing = null; refresh(); } }, 2000); // open it again
+                });
+                hls.loadSource(url);
+                hls.attachMedia(video);
+            }).catch(function () { opening = false; playing = null; toast('The player could not load.'); });
+        }
+
+        function subtitles(s) {
+            var key = s.id + '/' + s.textTrack;
+            if (key === subKey) { return; }
+            subKey = key;
+            Array.prototype.forEach.call(video.querySelectorAll('track'), function (t) { URL.revokeObjectURL(t.src); t.remove(); });
+            if (s.textTrack === null || s.textTrack === undefined) { return; }
+            var c = client();
+            fetch(c.getUrl('Videos/' + s.itemId + '/' + s.itemId + '/Subtitles/' + s.textTrack + '/0/Stream.vtt'), { headers: { Authorization: 'MediaBrowser Token="' + c.accessToken() + '"' } })
+                .then(function (r) { if (!r.ok) { throw new Error(); } return r.blob(); })
+                .then(function (b) {
+                    if (gone || key !== subKey) { return; }
+                    var t = el('track');
+                    t.kind = 'subtitles';
+                    t.src = URL.createObjectURL(new Blob([b], { type: 'text/vtt' }));
+                    t.default = true;
+                    video.appendChild(t);
+                    t.track.mode = 'showing';
+                }).catch(function () { if (key === subKey) { toast('Subtitles could not be loaded.'); } });
+        }
+
+        // Follow the owner: small drift is corrected by speed, big jumps by seeking.
+        function sync() {
+            var t = team(id), s = t && t.stream;
+            if (!s || !s.allowed) { return; }
+            var target = Math.min(livePosition(s), Math.max(0, s.duration - 0.5));
+            time.textContent = clockText(target) + ' / ' + clockText(s.duration);
+            if (opening || video.readyState < 1 || video.seeking) { return; }
+            var off = target - video.currentTime;
+            if (Math.abs(off) > (s.playing ? 1.5 : 0.3) && Date.now() - lastSeek > 4000) {
+                lastSeek = Date.now();
+                video.currentTime = target;
+            }
+            video.playbackRate = s.playing && Math.abs(off) > 0.15 && Math.abs(off) < 4 ? s.rate * (off > 0 ? 1.06 : 0.94) : s.rate;
+            if (s.playing && video.paused) {
+                video.play().catch(function (e) {
+                    if (e.name === 'NotAllowedError' && !video.muted) { video.muted = true; toast('Sound is off. Tap the speaker to turn it on.'); }
+                });
+            } else if (!s.playing && !video.paused) { video.pause(); }
+            note.textContent = !s.playing ? 'Paused' : video.readyState < 3 ? 'Loading…' : '';
+        }
+
+        var self = {
+            id: id,
+            update: function () {
+                var t = team(id), s = t && t.stream;
+                if (!t) { leave(); toast('You are no longer in this team.'); return; }
+                if (s && !s.allowed) { leave(); toast(t.owner.name + ' switched to something your account can’t open.'); return; }
+                stack.textContent = '';
+                add(stack, avatar(t.owner));
+                t.viewers.forEach(function (p) { if (p.id !== t.owner.id) { add(stack, avatar(p)); } });
+                talk.classList.toggle('wt-new', !side && unread(t));
+                if (!s) {
+                    // Between episodes there is a short gap, so wait before giving up.
+                    endedAt = endedAt || Date.now();
+                    video.pause();
+                    note.textContent = 'Waiting for ' + t.owner.name + '…';
+                    return;
+                }
+                endedAt = 0;
+                title.textContent = s.title;
+                sub.textContent = [s.subtitle, 'with ' + t.owner.name].filter(Boolean).join(' · ');
+                setIcon(pause, s.playing ? 'pause' : 'play', s.playing ? 'Pause for everyone' : 'Resume for everyone');
+                lastSeek = 0;
+                if (playing !== s.id) { open(s); }
+                subtitles(s);
+                sync();
+            }
+        };
+        function onVolume() { setIcon(mute, video.muted ? 'muted' : 'volume', video.muted ? 'Unmute' : 'Mute'); }
+        video.addEventListener('volumechange', onVolume);
+        video.addEventListener('click', wake);
+        root.addEventListener('mousemove', wake);
+        root.addEventListener('touchstart', wake, { passive: true });
+        window.addEventListener('keydown', keys, true);
+        window.addEventListener('hashchange', leave);
+        window.addEventListener('popstate', leave);
+        var timer = setInterval(function () {
+            if (endedAt && Date.now() - endedAt > 60000) { leave(); toast('The team owner stopped watching.'); return; }
+            sync();
+            // Stay visible for someone moving through the buttons with the keyboard.
+            if (!video.paused && Date.now() - lastWake > 3000 && !bot.querySelector(':focus-visible')) { root.classList.add('wt-idle'); }
+        }, 500);
+        wake();
+        pause.focus({ preventScroll: true });
+        return self;
+    }
+
+    /* ---------- owner's side ---------- */
+
+    // One stream that every browser can play, so the server prepares it once for the whole team.
+    var PROFILE = {
+        DirectPlayProfiles: [], ContainerProfiles: [],
+        TranscodingProfiles: [{ Type: 'Video', Container: 'mp4', Protocol: 'hls', VideoCodec: 'h264', AudioCodec: 'aac', Context: 'Streaming', MaxAudioChannels: '2', MinSegments: 1, BreakOnNonKeyFrames: false }],
+        CodecProfiles: [{ Type: 'Video', Codec: 'h264', Conditions: [
+            { Condition: 'EqualsAny', Property: 'VideoProfile', Value: 'high|main|baseline|constrained baseline', IsRequired: false },
+            { Condition: 'EqualsAny', Property: 'VideoRangeType', Value: 'SDR', IsRequired: false },
+            { Condition: 'LessThanEqual', Property: 'VideoLevel', Value: '51', IsRequired: false },
+            { Condition: 'LessThanEqual', Property: 'VideoBitDepth', Value: '8', IsRequired: false },
+            { Condition: 'LessThanEqual', Property: 'Width', Value: '1920', IsRequired: false }
+        ] }],
+        SubtitleProfiles: [{ Format: 'vtt', Method: 'External' }]
+    };
+    // shortcut: fixed 10 Mbps cap for the shared stream, make it a setting if members ask for more or less.
+    var MAX_BITRATE = 10000000;
+
+    var shared = null, bound = null, busy = false, again = false, lastBeat = 0;
+
+    function sharingTeam() { var t = ownTeam(); return t && t.sharing && t.members.length ? t : null; }
+
+    var open = XMLHttpRequest.prototype.open, sendXhr = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open = function (method, url) {
+        this.__wt = /^post$/i.test(method) && /\/Items\/[^/]+\/PlaybackInfo/i.test(String(url));
+        return open.apply(this, arguments);
+    };
+    XMLHttpRequest.prototype.send = function (body) {
+        if (this.__wt && typeof body === 'string') {
+            try {
+                var q = JSON.parse(body);
+                if (q.IsPlayback) {
+                    shared = null;
+                    if (sharingTeam() && !q.LiveStreamId) {
+                        q.DeviceProfile = PROFILE;
+                        q.EnableDirectPlay = false;
+                        q.EnableDirectStream = false;
+                        q.AlwaysBurnInSubtitleWhenTranscoding = false;
+                        q.MaxStreamingBitrate = Math.min(q.MaxStreamingBitrate || MAX_BITRATE, MAX_BITRATE);
+                        body = JSON.stringify(q);
+                        this.addEventListener('load', function () { onPlaybackInfo(this); });
+                    }
+                }
+            } catch (e) { /* not ours: send it untouched */ }
+        }
+        return sendXhr.call(this, body);
+    };
+
+    function onPlaybackInfo(xhr) {
+        try {
+            var info = typeof xhr.response === 'string' ? JSON.parse(xhr.response) : xhr.response;
+            var url = info.MediaSources[0].TranscodingUrl;
+            if (!/\/master\.m3u8/.test(url)) { return; }
+            var mine = shared = { id: info.PlaySessionId, durations: null, known: false };
+            fetch(client().getUrl(url.replace('master.m3u8', 'main.m3u8').replace(/^\//, ''))).then(function (r) { return r.text(); }).then(function (text) {
+                mine.durations = (text.match(/#EXTINF:[\d.]+/g) || []).map(function (l) { return parseFloat(l.slice(8)); });
+                beat();
+            }).catch(function () { if (shared === mine) { shared = null; } });
+        } catch (e) { shared = null; }
+    }
+
+    function beat() {
+        var t = sharingTeam(), s = shared, v = bound;
+        if (!t || !s || !s.durations || !v || !v.isConnected || v.readyState < 2) { return; }
+        if (busy) { again = true; return; }
+        busy = true;
+        lastBeat = Date.now();
+        send('POST', 'Teams/' + t.id + '/Stream', {
+            playSessionId: s.id, position: v.currentTime, rate: v.playbackRate || 1,
+            playing: !v.paused && !v.seeking && v.readyState > 2,
+            durations: s.known ? undefined : s.durations
+        }).then(function () { s.known = true; if (!team(t.id).stream) { refresh(); } }, function (e) { if (e.status === 409 && s.known) { s.known = false; again = true; } }).then(function () {
+            busy = false;
+            if (again) { again = false; beat(); }
+        });
+    }
+
+    function watchOwnPlayer() {
+        var v = document.querySelector('.videoPlayerContainer video');
+        if (v !== bound) {
+            var had = bound;
+            bound = v;
+            if (v && !v.__wt) {
+                v.__wt = true;
+                ['playing', 'pause', 'seeking', 'seeked', 'waiting', 'ratechange'].forEach(function (n) { v.addEventListener(n, function () { if (v === bound) { beat(); } }); });
+            }
+            if (had && !v) {
+                shared = null;
+                var t = ownTeam();
+                if (t && t.stream) { act('DELETE', 'Teams/' + t.id + '/Stream').then(function () { }); }
+                ownerButton();
+                if (state) { showPopup(); }
+            }
+        }
+        if (Date.now() - lastBeat > 5000) { beat(); }
+    }
+
+    window.addEventListener('pagehide', function (e) {
+        var t = ownTeam(), c = client();
+        // Other plugins dispatch this event themselves while the page stays open.
+        if (!e.isTrusted || !t || !shared || !bound) { return; }
+        fetch(c.getUrl('WatchTeam/Teams/' + t.id + '/Stream'), { method: 'DELETE', keepalive: true, headers: { Authorization: 'MediaBrowser Token="' + c.accessToken() + '"' } });
+    });
+
+    // Chat for the owner, on top of Jellyfin's own player.
+    function ownerButton() {
+        var t = sharingTeam(), on = t && shared && bound, b = document.getElementById('wt-osd'), d = document.getElementById('wt-drawer');
+        if (!on) { if (b) { b.remove(); } if (d) { d.remove(); } return; }
+        if (!b) {
+            b = iconButton('chat', 'Team chat', function () { toggleDrawer(t.id); });
+            b.id = 'wt-osd';
+            b.className = 'wt wt-i';
+            document.body.appendChild(b);
+        }
+        b.classList.toggle('wt-new', !d && unread(t));
+        var n = t.viewers.filter(function (p) { return p.id !== state.me; }).length;
+        setLabel(b, 'Team chat, ' + n + ' watching with you');
+    }
+    function toggleDrawer(id) {
+        var d = document.getElementById('wt-drawer');
+        if (d) { d.remove(); return; }
+        var t = team(id), box = chatBox(id), stack = el('div', 'wt-stack');
+        t.viewers.forEach(function (p) { if (p.id !== state.me) { add(stack, avatar(p)); } });
+        d = add(el('div', 'wt wt-side'), add(el('div', 'wt-row'), el('h2', 'wt-grow', 'Chat'), stack, iconButton('close', 'Hide chat', function () { d.remove(); })), box.root);
+        d.id = 'wt-drawer';
+        document.body.appendChild(d);
+        box.input.focus();
+    }
+    // Typing in any of our boxes must not trigger Jellyfin's player shortcuts.
+    ['keydown', 'keyup', 'keypress'].forEach(function (n) {
+        window.addEventListener(n, function (e) {
+            if (e.target && e.target.closest && e.target.closest('#wt-drawer,#wt-panel')) {
+                if (n === 'keydown' && e.key === 'Escape') { closePanel(); var d = document.getElementById('wt-drawer'); if (d) { d.remove(); } }
+                e.stopImmediatePropagation();
+            }
+        }, true);
+    });
+
+    /* ---------- header button ---------- */
+
+    // Jellyfin 12's default layout hides the legacy header behind an inline display:none wrapper.
+    function hiddenByInlineStyle(node) {
+        for (var n = node; n && n !== document.body; n = n.parentElement) {
+            if (n.style && n.style.display === 'none') { return true; }
+        }
+        return false;
+    }
+    // The legacy .headerRight when it is on screen, otherwise the button tray of the new toolbar.
+    function findTray() {
+        var legacy = document.querySelector('.skinHeader:not(.osdHeader) .headerRight');
+        if (legacy && !hiddenByInlineStyle(legacy) && legacy.offsetParent !== null) { return legacy; }
+        var userButton = document.querySelector('[aria-controls="app-user-menu"]');
+        var toolbar = (userButton && userButton.closest('.MuiToolbar-root')) || document.querySelector('.MuiAppBar-root .MuiToolbar-root');
+        if (!toolbar) { return null; }
+        var userBox = userButton;
+        while (userBox && userBox.parentElement !== toolbar) { userBox = userBox.parentElement; }
+        var tray = userBox && userBox.previousElementSibling;
+        if (tray && !tray.matches('button, a, [role="button"]')) { return tray; }
+        var own = toolbar.querySelector(':scope > .wt-tray');
+        if (!own) {
+            own = el('div', 'wt-tray');
+            toolbar.insertBefore(own, userBox || null);
+        }
+        return own;
+    }
+    function ensureButton() {
+        var existing = document.getElementById('wt-btn');
+        if (existing && !hiddenByInlineStyle(existing)) { return; }
+        var tray = findTray();
+        if (!tray) { return; }
+        if (!btn) {
+            btn = el('button', 'headerButton headerButtonRight paper-icon-button-light');
+            btn.type = 'button';
+            btn.id = 'wt-btn';
+            btn.setAttribute('aria-haspopup', 'dialog');
+            btn.setAttribute('aria-expanded', 'false');
+            setLabel(btn, 'Watch Team');
+            add(btn, icon(ICON.team), el('i'));
+            btn.addEventListener('click', function () { if (panel) { closePanel(); } else { openPanel(); } });
+        }
+        tray.insertBefore(btn, tray.firstChild);
+    }
+
+    /* ---------- start ---------- */
+
+    var user = null, listening = null, lastPoll = 0;
+    function tick() {
+        var id = userId();
+        if (id !== user) {
+            user = id;
+            state = null; shared = null; read = {}; dismissed = {}; answered = asked;
+            closePanel();
+            var pop = document.getElementById('wt-pop');
+            if (pop) { pop.remove(); }
+            if (btn && !id) { btn.remove(); }
+            lastPoll = 0;
+        }
+        if (!id) { return; }
+        var c = client();
+        if (listening !== c && c.subscribe) {
+            listening = c;
+            c.subscribe(['GeneralCommand'], function (m) { if (m.Data && m.Data.Name === 'WatchTeam') { lastPoll = Date.now(); refresh(); } });
+        }
+        ensureButton();
+        watchOwnPlayer();
+        // The server pushes changes. This slow poll only covers a dropped connection.
+        if (Date.now() - lastPoll > 20000 && (player || !document.hidden || !state)) { lastPoll = Date.now(); refresh(); }
+    }
+
+    var style = el('style');
+    style.id = 'wt-style';
+    style.textContent = CSS;
+    document.head.appendChild(style);
+    window.addEventListener('hashchange', closePanel);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) { lastPoll = 0; } });
+    setInterval(function () { try { tick(); } catch (e) { console.debug('[Watch Team]', e); } }, 1000);
+})();

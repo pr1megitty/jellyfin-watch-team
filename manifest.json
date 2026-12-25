@@ -1,0 +1,12 @@
+[
+    {
+        "guid": "3f1c9a90-6afb-4144-b1dd-d001c0c27f12",
+        "name": "Watch Team",
+        "description": "Watch together in private teams. Create a team, invite people from your server, and they get a popup to join when you press play. Everyone shares your single stream, so only one transcode runs. Includes pause for everyone and team chat.",
+        "overview": "Private watch-together teams with chat, one transcode for everyone.",
+        "owner": "pr1megitty",
+        "category": "General",
+        "imageUrl": "",
+        "versions": []
+    }
+]
