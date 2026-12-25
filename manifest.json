@@ -9,6 +9,14 @@
         "imageUrl": "",
         "versions": [
             {
+                "version": "1.2.0.0",
+                "changelog": "Watch Team in the PR1ME app: run a team or join one there, playing the original file without transcoding. New settings: allow or block PR1ME, and the largest file PR1ME teams may watch.",
+                "targetAbi": "12.0.0.0",
+                "sourceUrl": "https://github.com/pr1megitty/jellyfin-watch-team/releases/download/v1.2.0.0/watch-team_1.2.0.0.zip",
+                "checksum": "b6ec574107bc9dc8729fe832219cb8f5",
+                "timestamp": "2026-12-25T17:17:32Z"
+            },
+            {
                 "version": "1.1.1.0",
                 "changelog": "Fixes for the Jellyfin iPhone app: voice chat can use the microphone, and the player hides the app's bottom bar.",
                 "targetAbi": "12.0.0.0",
