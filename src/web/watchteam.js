@@ -91,7 +91,7 @@
         '.wt-stage video::cue{background:rgba(0,0,0,.55);font-size:90%}',
         '.wt-stage video::-webkit-media-text-track-container{transform:translateY(-72px);transition:transform .25s}',
         '.wt-idle .wt-stage video::-webkit-media-text-track-container{transform:none}',
-        '.wt-top,.wt-bot{position:absolute;left:0;right:0;display:flex;align-items:center;gap:8px;padding:16px 20px;transition:opacity .25s;z-index:2}',
+        '.wt-top,.wt-bot{position:absolute;left:0;right:0;display:flex;align-items:center;gap:8px;padding:16px calc(20px + env(safe-area-inset-right,0px)) 16px calc(20px + env(safe-area-inset-left,0px));transition:opacity .25s;z-index:2}',
         '.wt-top{top:0;padding-top:calc(16px + env(safe-area-inset-top,0px));background:linear-gradient(rgba(0,0,0,.7),transparent)}',
         '.wt-bot{bottom:0;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px));background:linear-gradient(transparent,rgba(0,0,0,.75))}',
         '.wt-idle .wt-top,.wt-idle .wt-bot{opacity:0;pointer-events:none}',
@@ -101,11 +101,12 @@
         '.wt-stack{display:flex}.wt-stack .wt-av{margin-left:-8px;border:2px solid #111}',
         '.wt-time{font-variant-numeric:tabular-nums;white-space:nowrap}',
         '.wt-bot input[type=range]{width:90px;flex:none;padding:0;height:24px;accent-color:#fff;border:0;background:transparent}',
+        '.wt-bot input[hidden]{display:none}',
         '@media(max-width:699px){.wt-bot input[type=range]{display:none}}',
         '.wt-note{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:1}',
         '.wt-note span{padding:10px 18px;border-radius:12px;background:rgba(0,0,0,.65);font-weight:600}',
         '.wt-note span:empty{display:none}',
-        '.wt-side{width:300px;flex:none;display:flex;flex-direction:column;padding:16px;background:#161113;border-left:1px solid rgba(255,255,255,.08)}',
+        '.wt-side{width:300px;flex:none;display:flex;flex-direction:column;padding:16px calc(16px + env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) 16px;background:#161113;border-left:1px solid rgba(255,255,255,.08)}',
         '@media(max-width:699px){#wt-player{flex-direction:column}.wt-side{width:auto;height:45%;border-left:0;border-top:1px solid rgba(255,255,255,.1);padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}}',
         '#wt-osd{position:fixed;z-index:100003;right:20px;top:84px;width:auto;min-width:40px;padding:0 9px;gap:8px;border-radius:20px;background:rgba(24,18,20,.8);transition:opacity .25s}',
         '#wt-osd .wt-av{width:26px;height:26px;font-size:12px}#wt-osd .wt-stack:not(:empty){padding-left:8px}',
@@ -304,6 +305,15 @@
 
     function redraw() { if (state) { update(); } }
 
+    // iOS refuses the microphone while the page's audio is set to playback only, which the Jellyfin app does.
+    var audioType = null;
+    function allowMic(on) {
+        var a = navigator.audioSession;
+        if (!a) { return; }
+        if (on && a.type !== 'play-and-record') { audioType = a.type; a.type = 'play-and-record'; }
+        if (!on && audioType !== null) { a.type = audioType; audioType = null; }
+    }
+
     function joinVoice(id) {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.RTCPeerConnection) {
             toast(window.isSecureContext ? 'This app does not support voice. Try your browser.' : 'Voice needs a secure address. Open Jellyfin with https.');
@@ -312,6 +322,7 @@
         endVoice();
         var v = voice = { team: id, id: null, muted: false, mic: null, ice: [], peers: {}, at: 0 };
         redraw();
+        allowMic(true);
         navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (mic) {
             if (voice !== v) { mic.getTracks().forEach(function (t) { t.stop(); }); return null; }
             v.mic = mic;
@@ -328,9 +339,9 @@
         }).catch(function (e) {
             if (voice !== v) { return; }
             endVoice();
-            toast(e.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it in your browser and try again.'
+            toast(e.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it for this browser or app and try again.'
                 : e.name === 'NotFoundError' ? 'No microphone was found.'
-                : e.status === 409 ? 'This voice chat is full.' : 'Could not join voice. Please try again.');
+                : e.status === 409 ? 'This voice chat is full.' : 'Could not join voice (' + (e.status ? e.message : e.name) + '). Please try again.');
         });
     }
     function endVoice() {
@@ -338,6 +349,7 @@
         if (!v) { return; }
         voice = null;
         if (v.mic) { v.mic.getTracks().forEach(function (t) { t.stop(); }); }
+        allowMic(false);
         Object.keys(v.peers).forEach(function (p) { hangUp(v, p); });
         if (v.id) { send('DELETE', 'Voice/' + v.id).then(function () { return refresh(); }, function () { }); }
         redraw();
@@ -694,6 +706,12 @@
         refresh();
     }
 
+    // The Jellyfin phone apps hide their own bars when asked.
+    function appFullscreen(on) {
+        var shell = window.NativeShell, fn = shell && shell[on ? 'enableFullscreen' : 'disableFullscreen'];
+        if (fn) { fn.call(shell); }
+    }
+
     function makePlayer(id) {
         var root = el('div', 'wt'), stage = el('div', 'wt-stage'), video = el('video'), note = el('span'), side = null;
         var hls = null, playing = null, subKey = '', lastSeek = 0, lastWake = 0, endedAt = 0, gone = false, opening = false;
@@ -711,6 +729,9 @@
         var volume = el('input');
         volume.type = 'range'; volume.min = 0; volume.max = 1; volume.step = 0.05; volume.value = video.volume;
         volume.setAttribute('aria-label', 'Volume');
+        var probe = el('video');
+        probe.volume = 0.5;
+        volume.hidden = probe.volume !== 0.5; // iPhones only allow the side buttons
         volume.addEventListener('input', function () { video.volume = +volume.value; video.muted = false; store('volume', volume.value); });
         var mic = iconButton('mic', 'Join voice', function () { if (voice && voice.team === id) { toggleMute(); } else { joinVoice(id); } });
         var talk = iconButton('chat', 'Chat', toggleChat);
@@ -719,6 +740,7 @@
         var bot = add(el('div', 'wt-bot'), pause, time, el('span', 'wt-grow'), mute, volume, mic, talk, full, iconButton('leave', 'Leave', leave));
         add(stage, video, add(el('div', 'wt-note'), note), top, bot);
         document.body.appendChild(add(root, stage));
+        appFullscreen(true);
 
         function wake() {
             root.classList.remove('wt-idle');
@@ -764,6 +786,7 @@
             window.removeEventListener('popstate', leave);
             if (document.fullscreenElement) { document.exitFullscreen(); }
             root.remove();
+            appFullscreen(false);
             refresh('00000000-0000-0000-0000-000000000000');
         }
 
@@ -1103,6 +1126,7 @@
                 refresh();
             });
         }
+        if (voice) { allowMic(true); } // in case Jellyfin's player switched it back
         ensureButton();
         watchOwnPlayer();
         // The server pushes changes. This slow poll only covers a dropped connection.
