@@ -12,7 +12,7 @@ what to watch. Everyone else gets a popup, taps **Join**, and sees exactly what 
 | | Team owner | Members |
 |---|---|---|
 | Choose what to watch, seek, audio | yes | follow the owner |
-| Subtitles | yes | the owner's, or their own choice |
+| Subtitles | yes | the owner's, or their own choice, in the look set under Settings > Subtitles on their device |
 | Pause and resume for everyone | yes | yes |
 | Invite and remove people | yes | no |
 | Text chat, voice chat, volume, fullscreen, leave | yes | yes |

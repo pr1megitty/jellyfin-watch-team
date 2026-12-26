@@ -94,7 +94,7 @@
         '#wt-player{position:fixed;inset:0;z-index:100010;background:#000;display:flex}',
         '.wt-stage{position:relative;flex:1;min-width:0;overflow:hidden}',
         '.wt-stage video{width:100%;height:100%;object-fit:contain;display:block;background:#000}',
-        '.wt-sub{position:absolute;left:8%;right:8%;bottom:88px;z-index:1;text-align:center;pointer-events:none;transition:bottom .25s;white-space:pre-line;font-size:clamp(17px,3.1vw,38px);line-height:1.3;font-weight:600;color:#fff;text-shadow:0 0 4px #000,0 1px 3px #000,0 0 1px #000}',
+        '.wt-sub{position:absolute;left:50%;transform:translateX(-50%);width:max-content;max-width:84%;bottom:88px;z-index:1;text-align:center;pointer-events:none;transition:bottom .25s;white-space:pre-line;line-height:1.3;color:#fff;text-shadow:0 0 4px #000,0 1px 3px #000,0 0 1px #000}',
         '.wt-idle .wt-sub{bottom:6%}',
         '.wt-menu{position:absolute;z-index:3;right:calc(16px + env(safe-area-inset-right,0px));bottom:84px;min-width:200px;max-width:80%;max-height:60%;overflow-y:auto;padding:6px;border-radius:12px;background:rgba(24,18,20,.97);border:1px solid rgba(255,255,255,.14)}',
         '.wt-menu button{display:block;width:100%;min-height:44px;padding:8px 14px;border:0;border-radius:8px;background:transparent;text-align:left}.wt-menu button:hover{background:rgba(255,255,255,.1)}.wt-menu button[aria-checked=true]{background:rgba(255,255,255,.16);font-weight:700}',
@@ -128,7 +128,7 @@
         '@media(prefers-reduced-motion:reduce){#wt-panel,#wt-pop{animation:none}.wt-top,.wt-bot,.wt-sw,.wt-sw span,#wt-osd{transition:none}}'
     ].join('\n');
 
-    var state = null, clock = 0, asked = 0, answered = 0;
+    var state = null, clock = 0, trip = Infinity, tripAt = 0, asked = 0, answered = 0;
     var btn = null, panel = null, view = { name: 'home' }, people = null;
     var dismissed = {}, read = {}, heard = {}, voice = null, player = null, chats = [];
 
@@ -244,7 +244,9 @@
         return send('GET', 'State' + (query ? '?' + query : '')).then(function (s) {
             if (ask < answered) { return; } // a newer answer is already on screen
             answered = ask;
-            clock = s.now - (sent + Date.now()) / 2;
+            // A slow answer says little about the server's clock, so the quickest recent one counts.
+            var now = Date.now();
+            if (now - sent <= trip || now - tripAt > 120000) { trip = now - sent; tripAt = now; clock = s.now - (sent + now) / 2; }
             state = s;
             keepWish();
             update();
@@ -955,8 +957,8 @@
 
     function makePlayer(id) {
         var root = el('div', 'wt'), stage = el('div', 'wt-stage'), video = el('video'), note = el('span'), side = null;
-        var hls = null, playing = null, subKey = '', lastSeek = 0, lastWake = 0, endedAt = 0, gone = false, opening = false, copy = null;
-        var line = el('div', 'wt-sub'), cues = [], texts = [], textsOf = null, choice = 'owner', menu = null, keyboard = false;
+        var hls = null, playing = null, subKey = '', lastSeek = 0, seen = null, lastWake = 0, endedAt = 0, gone = false, opening = false, copy = null;
+        var line = el('div', 'wt-sub'), cues = [], texts = [], textsOf = null, choice = 'owner', menu = null, keyboard = false, cueSize = 1;
         root.id = 'wt-player';
         root.setAttribute('role', 'dialog');
         root.setAttribute('aria-label', 'Watching with your team');
@@ -1147,6 +1149,29 @@
             var now = video.currentTime, text = cues.filter(function (c) { return c.from <= now && now < c.to; }).map(function (c) { return c.text; }).join('\n');
             if (text !== line.textContent) { line.textContent = text; }
         }
+        // Each viewer's own look, from Jellyfin's Settings > Subtitles on this device.
+        function styleCue() {
+            var own = {};
+            try { own = JSON.parse(localStorage.getItem(userId() + '-localplayersubtitleappearance3')) || {}; } catch (e) { /* the usual look */ }
+            cueSize = { smaller: 0.6, small: 0.75, large: 1.25, larger: 1.45, extralarge: 1.6 }[own.textSize] || 1;
+            line.style.fontWeight = own.textWeight === 'bold' ? 'bold' : 'normal';
+            line.style.color = own.textColor || '';
+            line.style.backgroundColor = own.textBackground || '';
+            line.style.fontFamily = { typewriter: '"Courier New",monospace', print: 'Georgia,"Times New Roman",serif', console: 'Consolas,Menlo,Monaco,monospace', cursive: '"Lucida Handwriting","Brush Script MT",cursive', casual: 'Gabriola,"Segoe Print","Comic Sans MS",Chalkboard,sans-serif', smallcaps: '"Copperplate Gothic",Copperplate,sans-serif' }[own.font] || '';
+            line.style.fontVariant = own.font === 'smallcaps' ? 'small-caps' : '';
+            line.style.textShadow = {
+                none: 'none',
+                raised: '-.04em -.04em #fff,.04em .04em #000',
+                depressed: '.04em .04em #fff,-.04em -.04em #000',
+                uniform: '0 0 .05em #000,.04em .04em 0 #000,-.04em -.04em 0 #000,.04em -.04em 0 #000,-.04em .04em 0 #000'
+            }[own.dropShadow] || '';
+        }
+        // Sized by the picture, not the screen: a phone held upright or an open chat leaves a small picture.
+        function sizeCue() {
+            var high = Math.min(stage.clientHeight, stage.clientWidth * (video.videoHeight / video.videoWidth || 0.5625));
+            var size = Math.round(Math.max(11, Math.min(34, Math.max(14, high * 0.045)) * cueSize)) + 'px';
+            if (line.style.fontSize !== size) { line.style.fontSize = size; }
+        }
         function loadTexts(s) {
             textsOf = s.itemId;
             texts = [];
@@ -1184,19 +1209,29 @@
             add(stage, menu);
         }
 
-        // Follow the owner: small drift is corrected by speed, big jumps by seeking.
+        // Follow the owner. Every change of speed or jump is a visible hitch on phones, and reports over a
+        // mobile network are off by some tenths of a second, so small gaps are left alone.
         function sync() {
             var t = team(id), s = t && t.stream;
             if (!s || !s.allowed) { return; }
-            var target = Math.min(livePosition(s), Math.max(0, s.duration - 0.5));
+            var now = Date.now(), target = Math.min(livePosition(s), Math.max(0, s.duration - 0.5));
             time.textContent = clockText(target) + ' / ' + clockText(s.duration);
+            sizeCue();
+            // The owner skipped: go there now, however recent the last jump was.
+            if (seen && Math.abs(target - seen.at - (s.playing ? (now - seen.when) / 1000 * s.rate : 0)) > 1.5) { lastSeek = 0; }
+            seen = { at: target, when: now };
             if (opening || video.readyState < 1 || video.seeking) { return; }
-            var off = target - video.currentTime;
-            if (Math.abs(off) > 1.5 && Date.now() - lastSeek > 4000) {
-                lastSeek = Date.now();
+            var off = target - video.currentTime, gap = Math.abs(off), since = now - lastSeek;
+            // After a jump the rest is closed by speed: on a slow phone every jump lands late again.
+            if (s.playing ? (gap > 4 && since > 4000) || (gap > 1.5 && since > 20000) : gap > 1.5 && since > 4000) {
+                lastSeek = now;
                 video.currentTime = target;
+                gap = 0;
             }
-            video.playbackRate = s.playing && Math.abs(off) > 0.15 && Math.abs(off) < 4 ? s.rate * (off > 0 ? 1.06 : 0.94) : s.rate;
+            // Once closing a gap, go on until it is really closed.
+            var closing = Math.abs(video.playbackRate - s.rate) > 0.001;
+            var rate = !s.playing || gap < (closing ? 0.1 : 0.5) ? s.rate : s.rate * (1 + (off > 0 ? 1 : -1) * (gap > 1 ? 0.06 : 0.03));
+            if (Math.abs(video.playbackRate - rate) > 0.001) { video.playbackRate = rate; }
             if (s.playing && video.paused) {
                 video.play().catch(function (e) {
                     if (e.name === 'NotAllowedError' && !video.muted) { video.muted = true; toast('Sound is off. Tap the speaker to turn it on.'); }
@@ -1231,7 +1266,6 @@
                 title.textContent = s.title;
                 sub.textContent = s.subtitle || '';
                 setIcon(pause, s.playing ? 'pause' : 'play', s.playing ? 'Pause for everyone' : 'Resume for everyone');
-                lastSeek = 0;
                 // Somebody else's copy was ready first: one is enough.
                 if (copy && !copy.offered && s.copy && s.copy !== copy.id) { dropCopy(); }
                 if (playing !== source(s)) { open(s); }
@@ -1255,6 +1289,8 @@
             if (!video.paused && !menu && Date.now() - lastWake > 3000 && !(keyboard && bot.contains(document.activeElement))) { root.classList.add('wt-idle'); }
         }, 500);
         var cueTimer = setInterval(drawCue, 100);
+        styleCue();
+        sizeCue();
         wake();
         pause.focus({ preventScroll: true });
         return self;
