@@ -9,6 +9,14 @@
         "imageUrl": "",
         "versions": [
             {
+                "version": "1.3.0.0",
+                "changelog": "People in a browser can join when the owner plays in PR1ME. Voice chat reconnects by itself and has its own volume. Android browsers keep the media volume, and a blocked microphone is explained.",
+                "targetAbi": "12.0.0.0",
+                "sourceUrl": "https://github.com/pr1megitty/jellyfin-watch-team/releases/download/v1.3.0.0/watch-team_1.3.0.0.zip",
+                "checksum": "b78ae0800592453b84ec14eed3b603d4",
+                "timestamp": "2026-12-26T08:37:48Z"
+            },
+            {
                 "version": "1.2.0.0",
                 "changelog": "Watch Team in the PR1ME app: run a team or join one there, playing the original file without transcoding. New settings: allow or block PR1ME, and the largest file PR1ME teams may watch.",
                 "targetAbi": "12.0.0.0",
