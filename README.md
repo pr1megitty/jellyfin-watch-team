@@ -24,7 +24,12 @@ Any team member can press **Join voice**, also when nobody is watching, and mute
 people can talk at once. Sound goes directly between browsers and never through your server.
 
 - Browsers only allow the microphone when Jellyfin is opened with **https**.
-- Headphones avoid the others hearing your movie.
+- **Voice volume** changes how loud the others are, without touching the movie.
+- Headphones avoid the others hearing your movie. On Android the **Echo filter** switch helps without them,
+  but the phone then uses its call volume for everything, so it is off at first.
+- A lost connection comes back by itself.
+- Microphone blocked, or no question on Android? Watch Team shows what to do. Chat bubbles that float over
+  the page, such as Messenger's, stop Android browsers from asking.
 - Members in a voice chat can technically see each other's IP address.
 - Browsers use a public STUN server (Cloudflare by default) to find each other, which sees their IP
   address but no sound. On some networks, often mobile data, a direct connection is impossible. Those
@@ -70,10 +75,12 @@ It works where the Jellyfin web client plays the video itself, such as a browser
 PR1ME plays original files and never transcodes, so each viewer there downloads the file itself:
 
 - PR1ME members can join an owner who watches in a browser, and an owner who watches in PR1ME.
-- When the owner watches in PR1ME there is no shared stream, so browser members see "Open PR1ME to watch along".
+- When the owner watches in PR1ME, browser members get the popup too. The first one to join has the server
+  make a copy browsers can play, and all other browsers share it. If that person leaves, another browser
+  takes over.
 - Every PR1ME viewer needs the full bitrate of the file from your upload. You can set the largest allowed
   file, or switch PR1ME off, in the settings.
-- Voice chat is only in browsers for now.
+- Voice chat works there, also together with members in a browser. It does not need https.
 
 ## Install
 

@@ -35,6 +35,9 @@ public record LiveStream(string PlaySessionId, string DeviceId, Guid ItemId, str
 
     public DateTime At { get; init; }
 
+    /// <summary>For a browser copy: the owner's PlaySessionId it was made for.</summary>
+    public string? CopyOf { get; init; }
+
     /// <summary>Length in seconds when the owner plays the original file in PR1ME. There is no transcode to share then.</summary>
     public double? DirectSeconds { get; init; }
 
@@ -54,6 +57,7 @@ public class TeamStore
     /// <summary>Everyone sends their sound to everyone else, so upload grows with each person.</summary>
     public const int MaxVoice = 8;
     private static readonly TimeSpan StreamTimeout = TimeSpan.FromSeconds(90);
+    private static readonly TimeSpan CopyTimeout = TimeSpan.FromSeconds(35);
     private static readonly TimeSpan ViewerTimeout = TimeSpan.FromSeconds(50);
     private static readonly TimeSpan VoiceTimeout = TimeSpan.FromSeconds(90);
     private static readonly TimeSpan ChatKeptAfterStop = TimeSpan.FromMinutes(10);
@@ -188,6 +192,52 @@ public class TeamStore
         }
     }
 
+    /// <summary>
+    /// The transcode one browser member makes of the original file an owner plays in PR1ME. Every other
+    /// browser in the team is served from it.
+    /// </summary>
+    public LiveStream? BrowserCopy(Guid id)
+    {
+        lock (_lock)
+        {
+            LiveStream? stream = Stream(id);
+            Room room = RoomOf(id);
+            if (room.Copy != null && (stream?.DirectSeconds == null || room.Copy.CopyOf != stream.PlaySessionId || Now() - room.Copy.At > CopyTimeout))
+            {
+                room.Copy = null;
+            }
+
+            return room.Copy;
+        }
+    }
+
+    /// <summary>Offers a browser copy or keeps it alive. Null when another device already makes one.</summary>
+    public bool? SetBrowserCopy(Guid id, LiveStream copy)
+    {
+        lock (_lock)
+        {
+            LiveStream? old = BrowserCopy(id);
+            if (old != null && old.DeviceId != copy.DeviceId)
+            {
+                return null;
+            }
+
+            RoomOf(id).Copy = copy;
+            return old?.PlaySessionId != copy.PlaySessionId;
+        }
+    }
+
+    public bool StopBrowserCopy(Guid id, string deviceId)
+    {
+        lock (_lock)
+        {
+            Room room = RoomOf(id);
+            bool mine = room.Copy?.DeviceId == deviceId;
+            room.Copy = mine ? null : room.Copy;
+            return mine;
+        }
+    }
+
     public void Stop(Guid id)
     {
         lock (_lock)
@@ -196,6 +246,7 @@ public class TeamStore
             if (room.Stream != null)
             {
                 room.Stream = null;
+                room.Copy = null;
                 room.StoppedAt = Now();
             }
         }
@@ -363,6 +414,8 @@ public class TeamStore
         public List<ChatLine> Chat { get; } = new();
 
         public LiveStream? Stream { get; set; }
+
+        public LiveStream? Copy { get; set; }
 
         public DateTime? StoppedAt { get; set; }
     }

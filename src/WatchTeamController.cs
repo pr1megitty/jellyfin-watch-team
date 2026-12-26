@@ -33,6 +33,9 @@ public record SignalBody(string? To, string? Data);
 /// <summary>With an ItemId the owner plays that original file in PR1ME. Without one it is the transcode PlaySessionId.</summary>
 public record StreamBody(string? PlaySessionId, double Position, bool Playing, double Rate, double[]? Durations, Guid? ItemId = null);
 
+/// <summary>A browser member's transcode of the original file that the owner plays in PR1ME.</summary>
+public record CopyBody(string? Stream, string? PlaySessionId, double[]? Durations, int? Subtitle);
+
 [ApiController]
 [Authorize]
 [Route("WatchTeam")]
@@ -344,23 +347,18 @@ public class WatchTeamController : ControllerBase
         {
             // The item comes from the server's own transcode, never from the caller, so the access check
             // members go through always matches what they are actually sent.
-            if (job?.Path == null || job.DeviceId != DeviceId || !Guid.TryParse(job.MediaSource?.Id, out Guid itemId)
-                || _library.GetItemById<BaseItem>(itemId, Me) == null
-                || body.Durations is not { Length: > 0 and <= MaxSegments } durations
-                || durations.Any(d => !double.IsFinite(d) || d < 0 || d > 600))
+            next = FromTranscode(body.PlaySessionId, body.Durations);
+            if (next == null)
             {
                 return Conflict();
             }
-
-            next = new LiveStream(body.PlaySessionId, DeviceId, itemId, Path.ChangeExtension(job.Path, null), durations);
         }
 
         // In PR1ME everyone picks their own subtitles.
         int? subtitle = direct ? null : SessionOf(Me, DeviceId)?.PlayState?.SubtitleStreamIndex;
         if (job?.MediaSource != null)
         {
-            // Picture subtitles are already burned into the video.
-            subtitle = job.MediaSource.MediaStreams.FirstOrDefault(s => s.Index == subtitle && s.IsTextSubtitleStream)?.Index;
+            subtitle = TextSubtitle(job, subtitle);
         }
 
         bool changed = _store.SetStream(id, next with { Position = body.Position, Playing = body.Playing, Rate = body.Rate, Subtitle = subtitle, At = _store.Now() });
@@ -371,6 +369,48 @@ public class WatchTeamController : ControllerBase
 
         return NoContent();
     }
+
+    /// <summary>
+    /// The owner plays the original file in PR1ME, which browsers can't. The first browser member to join
+    /// has the server transcode it and offers that here; the others then watch the same pieces.
+    /// 409 means another browser was first, or "send it again with the segment durations".
+    /// </summary>
+    [HttpPost("Teams/{id}/Copy")]
+    public async Task<ActionResult> OfferCopy(Guid id, [FromBody] CopyBody body)
+    {
+        Team? team = _store.Get(id, Me);
+        LiveStream? stream = team == null ? null : _store.Stream(id);
+        if (stream?.DirectSeconds == null || stream.PlaySessionId != body.Stream || string.IsNullOrEmpty(body.PlaySessionId))
+        {
+            return NotFound();
+        }
+
+        LiveStream? copy = _store.BrowserCopy(id);
+        if (copy?.PlaySessionId != body.PlaySessionId || copy.DeviceId != DeviceId)
+        {
+            copy = FromTranscode(body.PlaySessionId, body.Durations);
+            if (copy == null || copy.ItemId != stream.ItemId)
+            {
+                return Conflict();
+            }
+
+            copy = copy with { CopyOf = stream.PlaySessionId, Subtitle = TextSubtitle(_transcodes.GetTranscodingJob(body.PlaySessionId)!, body.Subtitle) };
+        }
+
+        switch (_store.SetBrowserCopy(id, copy with { At = _store.Now() }))
+        {
+            case null:
+                return Conflict();
+            case true:
+                await Notify(team!).ConfigureAwait(false);
+                break;
+        }
+
+        return NoContent();
+    }
+
+    [HttpDelete("Teams/{id}/Copy")]
+    public Task<ActionResult> StopCopy(Guid id) => Change(id, () => _store.Get(id, Me) != null && _store.StopBrowserCopy(id, DeviceId));
 
     [HttpDelete("Teams/{id}/Stream")]
     public Task<ActionResult> StopStream(Guid id) => Change(id, () =>
@@ -451,8 +491,32 @@ public class WatchTeamController : ControllerBase
     private LiveStream? Watchable(Guid id, string session)
     {
         LiveStream? stream = _store.Get(id, Me) == null ? null : _store.Stream(id);
+        if (stream?.DirectSeconds != null)
+        {
+            stream = _store.BrowserCopy(id);
+        }
+
         return stream is { DirectSeconds: null } && stream.PlaySessionId == session && _library.GetItemById<BaseItem>(stream.ItemId, Me) != null ? stream : null;
     }
+
+    /// <summary>
+    /// The caller's own running transcode. The item comes from the server's job, never from the caller, so
+    /// the access check members go through always matches what they are actually sent.
+    /// </summary>
+    private LiveStream? FromTranscode(string session, double[]? durations)
+    {
+        TranscodingJob? job = _transcodes.GetTranscodingJob(session);
+        return job?.Path == null || job.DeviceId != DeviceId || !Guid.TryParse(job.MediaSource?.Id, out Guid itemId)
+            || _library.GetItemById<BaseItem>(itemId, Me) == null
+            || durations is not { Length: > 0 and <= MaxSegments }
+            || durations.Any(d => !double.IsFinite(d) || d < 0 || d > 600)
+            ? null
+            : new LiveStream(session, DeviceId, itemId, Path.ChangeExtension(job.Path, null), durations);
+    }
+
+    /// <summary>Null for picture subtitles: those are already burned into the video.</summary>
+    private static int? TextSubtitle(TranscodingJob job, int? index) =>
+        job.MediaSource?.MediaStreams.FirstOrDefault(s => s.Index == index && s.IsTextSubtitleStream)?.Index;
 
     /// <summary>PR1ME viewers each download the original file, so the admin can cap its size.</summary>
     private static bool FitsApp(BaseItem item) => Config.AppMaxMbps <= 0 || (item.TotalBitrate ?? 0) <= Config.AppMaxMbps * 1_000_000;
@@ -462,6 +526,7 @@ public class WatchTeamController : ControllerBase
         bool owner = team.OwnerId == me.Id;
         LiveStream? stream = _store.Stream(team.Id);
         BaseItem? item = stream == null ? null : _library.GetItemById<BaseItem>(stream.ItemId, me.Id);
+        LiveStream? copy = item == null ? null : _store.BrowserCopy(team.Id);
         return new
         {
             id = team.Id,
@@ -489,7 +554,8 @@ public class WatchTeamController : ControllerBase
                 playing = stream.Playing,
                 rate = stream.Rate,
                 at = Ms(stream.At),
-                textTrack = item == null ? null : stream.Subtitle
+                copy = copy?.PlaySessionId, // what browsers play when the owner is in PR1ME
+                textTrack = item == null ? null : (copy ?? stream).Subtitle
             }
         };
     }

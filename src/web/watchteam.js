@@ -84,6 +84,11 @@
         '.wt-here .wt-b{padding:6px 12px;font-size:13px}',
         '.wt-i.wt-on{background:#1f8a4c}.wt-i.wt-on:hover{background:#27a55c}',
         '#wt-btn.wt-talking{color:#4ade80}',
+        '.wt-vol{display:flex;align-items:center;gap:10px;width:100%;font-size:13px;color:#b9b0b2;min-height:36px}.wt-vol input[type=range]{flex:1;padding:0;height:24px;border:0;background:transparent;accent-color:#fff}',
+        '#wt-mic{position:fixed;inset:0;z-index:100030;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.6)}',
+        '#wt-mic>div{width:380px;max-width:100%;max-height:90vh;overflow-y:auto;padding:20px;background:#1b1416;border:1px solid rgba(255,255,255,.14);border-radius:16px}',
+        '#wt-mic h2{white-space:normal}#wt-mic ol{margin:8px 0 12px;padding-left:22px;color:#fff}#wt-mic li{margin:6px 0}#wt-mic p{margin:8px 0}',
+        '#wt-mic microphone{display:inline-block;font-size:15px;padding:10px 16px;color:#111;background-color:#fff;border-radius:10px}',
         '.wt-send{display:flex;gap:8px;padding-top:10px}',
         '#wt-player{position:fixed;inset:0;z-index:100010;background:#000;display:flex}',
         '.wt-stage{position:relative;flex:1;min-width:0;overflow:hidden}',
@@ -106,6 +111,7 @@
         '.wt-note{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:1}',
         '.wt-note span{padding:10px 18px;border-radius:12px;background:rgba(0,0,0,.65);font-weight:600}',
         '.wt-note span:empty{display:none}',
+        '.wt-vol .wt-grow{flex:1}',
         '.wt-side{width:300px;flex:none;display:flex;flex-direction:column;padding:16px calc(16px + env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) 16px;background:#161113;border-left:1px solid rgba(255,255,255,.08)}',
         '@media(max-width:699px){#wt-player{flex-direction:column}.wt-side{width:auto;height:45%;border-left:0;border-top:1px solid rgba(255,255,255,.1);padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}}',
         '#wt-osd{position:fixed;z-index:100003;right:20px;top:84px;width:auto;min-width:40px;padding:0 9px;gap:8px;border-radius:20px;background:rgba(24,18,20,.8);transition:opacity .25s}',
@@ -206,6 +212,20 @@
             return r.status === 204 ? null : r.json();
         });
     }
+    // Jellyfin's own API, for what the plugin does not do itself.
+    function ask(method, path, query, body) {
+        var c = client();
+        return fetch(c.getUrl(path, query), {
+            method: method,
+            headers: { Authorization: 'MediaBrowser Token="' + c.accessToken() + '"', 'Content-Type': 'application/json' },
+            body: body === undefined ? undefined : JSON.stringify(body)
+        }).then(function (r) { if (!r.ok) { throw new Error('HTTP ' + r.status); } return r; });
+    }
+    function pieceLengths(url) {
+        return fetch(client().getUrl(url.replace('master.m3u8', 'main.m3u8').replace(/^\//, ''))).then(function (r) { return r.text(); }).then(function (text) {
+            return (text.match(/#EXTINF:[\d.]+/g) || []).map(function (l) { return parseFloat(l.slice(8)); });
+        });
+    }
     function act(method, path, body) {
         return send(method, path, body).then(function () { return refresh(); }, function () { toast('That did not work. Please try again.'); return refresh(); });
     }
@@ -224,9 +244,6 @@
     function team(id) { return state && state.teams.filter(function (t) { return t.id === id; })[0]; }
     function ownTeam() { return state && state.teams.filter(function (t) { return t.isOwner; })[0]; }
     function livePosition(s) { return s.playing ? s.position + (Date.now() + clock - s.at) / 1000 * s.rate : s.position; }
-
-    // The owner plays the original file in PR1ME: there is no shared stream a browser could join.
-    function joinable(s) { return s.allowed && !s.direct; }
 
     function lastLine(t) { var c = t.chat.filter(function (l) { return !l.system && l.user && l.user.id !== state.me; }); return c.length ? c[c.length - 1].id : 0; }
     function unread(t) { return lastLine(t) > (read[t.id] || 0); }
@@ -280,6 +297,33 @@
         }
         return c;
     }
+    function volumeRow() {
+        var slider = el('input');
+        slider.type = 'range'; slider.min = 0; slider.max = 1; slider.step = 0.05; slider.value = loudness();
+        slider.setAttribute('aria-label', 'Voice volume');
+        slider.addEventListener('input', function () {
+            store('voice-volume', slider.value);
+            if (voice) { Object.keys(voice.peers).forEach(function (p) { setLoudness(voice.peers[p]); }); }
+        });
+        return add(el('label', 'wt-vol'), el('span', '', 'Voice volume'), slider);
+    }
+    function echoRow() {
+        var sw = toggle('Echo filter', echoFilter(), function () {
+            store('echo', echoFilter() ? '0' : '1');
+            sw.setAttribute('aria-checked', String(echoFilter()));
+            if (voice && voice.mic) { newMic(voice); }
+        });
+        return add(el('div', 'wt-vol'), el('span', 'wt-grow', 'Echo filter, for use without headphones. Your phone then uses its call volume.'), sw);
+    }
+    function toggle(label, on, onClick) {
+        var sw = add(el('button', 'wt-sw'), el('span'));
+        sw.type = 'button';
+        sw.setAttribute('role', 'switch');
+        sw.setAttribute('aria-checked', String(on));
+        sw.setAttribute('aria-label', label);
+        sw.addEventListener('click', onClick);
+        return sw;
+    }
     function presence(t) {
         var box = el('div', 'wt-here'), here = watching(t), talk = t.voice || [];
         function micOf(p) { return talk.filter(function (v) { return v.user.id === p.id; })[0]; }
@@ -296,7 +340,8 @@
             add(box, el('span', 'wt-label', ''));
             if (voice && voice.team === t.id) {
                 add(box, button(voice.muted ? 'Unmute' : 'Mute', '', toggleMute), button('Leave voice', '', function () { endVoice(); }));
-                if (!voice.id) { add(box, el('span', 'wt-dim', 'Connecting…')); }
+                if (!voice.id) { add(box, el('span', 'wt-dim', voice.mic ? 'Connecting…' : 'Allow the microphone when your browser asks')); }
+                add(box, volumeRow(), ANDROID ? echoRow() : null);
             } else {
                 add(box, button('Join voice', '', function () { joinVoice(t.id); }));
             }
@@ -317,34 +362,122 @@
         if (!on && audioType !== null) { a.type = audioType; audioType = null; }
     }
 
+    var ANDROID = /Android/i.test(navigator.userAgent);
+    var canSetVolume = (function () { var a = el('audio'); a.volume = 0.5; return a.volume === 0.5; })(); // iPhones only allow the side buttons
+    function loudness() { var v = parseFloat(store('voice-volume')); return v >= 0 && v <= 1 ? v : 1; }
+    // On Android the echo filter makes the phone treat all sound as a call: the volume keys then change the
+    // call, and the movie gets thin and quiet. So it is off there until someone asks for it.
+    function echoFilter() { return !ANDROID || store('echo') === '1'; }
+    function openMic() {
+        return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: echoFilter(), noiseSuppression: true, autoGainControl: true } });
+    }
+
     function joinVoice(id) {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.RTCPeerConnection) {
             toast(window.isSecureContext ? 'This app does not support voice. Try your browser.' : 'Voice needs a secure address. Open Jellyfin with https.');
             return;
         }
         endVoice();
-        var v = voice = { team: id, id: null, muted: false, mic: null, ice: [], peers: {}, at: 0 };
+        closeMicHelp();
+        var v = voice = { team: id, id: null, muted: false, mic: null, ice: [], peers: {}, called: {}, lost: {}, at: 0 };
         redraw();
         allowMic(true);
-        navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then(function (mic) {
+        openMic().then(function (mic) {
             if (voice !== v) { mic.getTracks().forEach(function (t) { t.stop(); }); return null; }
-            v.mic = mic;
-            mic.getAudioTracks()[0].enabled = !v.muted;
-            return send('POST', 'Teams/' + id + '/Voice').then(function (r) {
-                if (voice !== v) { send('DELETE', 'Voice/' + r.peer).catch(function () { }); return; }
-                v.id = r.peer;
-                v.ice = r.ice;
-                v.at = Date.now();
-                if (v.muted) { tellMuted(v); }
-                r.peers.forEach(function (p) { call(v, p, 0); }); // the newcomer always calls, so nobody calls twice
-                refresh();
-            });
+            useMic(v, mic);
+            return enter(v);
         }).catch(function (e) {
             if (voice !== v) { return; }
             endVoice();
-            toast(e.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it for this browser or app and try again.'
-                : e.name === 'NotFoundError' ? 'No microphone was found.'
+            if (e.name === 'NotAllowedError') { micHelp(id); return; }
+            toast(e.name === 'NotFoundError' ? 'No microphone was found.'
                 : e.status === 409 ? 'This voice chat is full.' : 'Could not join voice (' + (e.status ? e.message : e.name) + '). Please try again.');
+        });
+    }
+    function useMic(v, mic) {
+        var track = mic.getAudioTracks()[0], old = v.mic;
+        v.mic = mic;
+        track.enabled = !v.muted;
+        track.onended = function () { if (voice === v && v.mic === mic) { newMic(v); } }; // unplugged, or taken by the phone
+        Object.keys(v.peers).forEach(function (p) {
+            v.peers[p].pc.getSenders().forEach(function (s) { s.replaceTrack(track).catch(function () { }); });
+        });
+        if (old) { old.getTracks().forEach(function (t) { t.stop(); }); }
+    }
+    function newMic(v) {
+        // the old one goes first, or Android keeps its settings
+        if (v.mic) { v.mic.getTracks().forEach(function (t) { t.onended = null; t.stop(); }); }
+        return openMic().then(function (mic) {
+            if (voice !== v) { mic.getTracks().forEach(function (t) { t.stop(); }); return; }
+            useMic(v, mic);
+        }).catch(function () { if (voice === v) { endVoice(); toast('The microphone stopped. Join voice again to talk.'); } });
+    }
+    function enter(v) {
+        v.id = null;
+        return send('POST', 'Teams/' + v.team + '/Voice').then(function (r) {
+            if (voice !== v) { send('DELETE', 'Voice/' + r.peer).catch(function () { }); return; }
+            v.id = r.peer;
+            v.ice = r.ice;
+            v.at = Date.now();
+            v.called = {};
+            v.lost = {};
+            if (v.muted) { tellMuted(v); }
+            r.peers.forEach(function (p) { v.called[p] = true; call(v, p); }); // the newcomer always calls, so nobody calls twice
+            refresh();
+        });
+    }
+
+    // Browsers ask only once. After a "no", or when something floats over the page, only the person can fix it.
+    function closeMicHelp() {
+        var box = document.getElementById('wt-mic');
+        if (box) { box.remove(); }
+    }
+    function micHelp(id) {
+        var asked = navigator.permissions && navigator.permissions.query ? navigator.permissions.query({ name: 'microphone' }).catch(function () { return null; }) : Promise.resolve(null);
+        asked.then(function (permission) {
+            closeMicHelp();
+            var back = add(el('div', 'wt')), box = el('div'), blocked = !permission || permission.state === 'denied', steps = el('ol');
+            back.id = 'wt-mic';
+            back.setAttribute('role', 'dialog');
+            back.setAttribute('aria-modal', 'true');
+            back.setAttribute('aria-label', 'Allow the microphone');
+            function step(text) { add(steps, el('li', '', text)); }
+            if (blocked) {
+                if ('HTMLMicrophoneElement' in window) { step('Press “Use microphone” and allow it. If that does not work:'); }
+                if (ANDROID) {
+                    step('Tap the icon left of the web address.');
+                    step('Tap Permissions, then Microphone, and allow it.');
+                    step('Not there? Open your phone’s Settings > Apps > your browser > Permissions > Microphone.');
+                } else {
+                    step('Click the icon beside the web address.');
+                    step('Allow the microphone for this site.');
+                }
+            } else {
+                if (ANDROID) { step('Close chat bubbles and other windows that float over the page, such as Messenger’s. Android shows no question under them.'); }
+                step('Press the button below, then Allow.');
+            }
+            var retry = button('Try again', 'wt-main', function () { joinVoice(id); });
+            // Newer Chrome has its own button, which may ask again even after a "no".
+            if (blocked && 'HTMLMicrophoneElement' in window) {
+                var native = el('microphone');
+                native.addEventListener('track', function () {
+                    // only for the permission: joinVoice opens it with our own settings
+                    if (native.track) { native.track.stop(); }
+                    joinVoice(id);
+                });
+                retry = native;
+            }
+            add(box, el('h2', '', blocked ? 'The microphone is blocked' : 'Your browser could not ask'),
+                el('p', '', blocked ? 'Your browser remembers that this site may not use it. To talk with your team:' : 'It needs your permission to use the microphone.'),
+                steps, add(el('div', 'wt-acts'), retry, button('Not now', '', closeMicHelp)));
+            add(back, box);
+            back.addEventListener('click', function (e) { if (e.target === back) { closeMicHelp(); } });
+            back.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeMicHelp(); } });
+            (document.fullscreenElement || document.body).appendChild(back);
+            back.querySelector('.wt-b').focus();
+            if (permission) {
+                permission.onchange = function () { if (permission.state === 'granted' && back.isConnected) { joinVoice(id); } };
+            }
         });
     }
     function endVoice() {
@@ -370,18 +503,40 @@
         var p = v.peers[id];
         if (!p) { return; }
         delete v.peers[id];
-        clearTimeout(p.timer);
         p.pc.close();
+        if (p.gain) { p.gain.disconnect(); }
         p.audio.remove();
     }
     function connect(v, id) {
         hangUp(v, id);
-        var p = v.peers[id] = { pc: new RTCPeerConnection({ iceServers: v.ice }), audio: el('audio'), at: Date.now(), seen: false, timer: 0 };
+        var p = v.peers[id] = { pc: new RTCPeerConnection({ iceServers: v.ice }), audio: el('audio'), at: Date.now(), seen: false };
         p.audio.autoplay = true;
         document.body.appendChild(p.audio);
-        p.pc.ontrack = function (e) { p.audio.srcObject = e.streams[0]; p.audio.play().catch(function () { }); };
+        p.pc.ontrack = function (e) { p.audio.srcObject = e.streams[0]; setLoudness(p); p.audio.play().catch(function () { }); };
+        p.pc.onconnectionstatechange = function () {
+            if (v.peers[id] !== p) { return; }
+            if (p.pc.connectionState === 'connected') { delete v.lost[id]; }
+            if (p.pc.connectionState === 'failed' && v.called[id] && v.lost[id]) { v.lost[id].next = 0; } // no use waiting
+        };
         v.mic.getTracks().forEach(function (t) { p.pc.addTrack(t, v.mic); });
         return p;
+    }
+    // How loud the others are. The movie is not touched.
+    var mixer = null;
+    function setLoudness(p) {
+        var loud = loudness();
+        if (canSetVolume) { p.audio.volume = loud; return; }
+        if (loud === 1 && !p.gain) { return; }
+        mixer = mixer || new (window.AudioContext || window.webkitAudioContext)();
+        mixer.resume().then(function () {
+            if (!p.gain && p.audio.srcObject) {
+                p.gain = mixer.createGain();
+                mixer.createMediaStreamSource(p.audio.srcObject).connect(p.gain);
+                p.gain.connect(mixer.destination);
+                p.audio.muted = true;
+            }
+            if (p.gain) { p.gain.gain.value = loudness(); }
+        }).catch(function () { });
     }
     // Wait for the network addresses and send everything as one message, so nothing can arrive out of order.
     function describe(v, id, p) {
@@ -393,26 +548,36 @@
             });
         }).then(function () {
             if (v.peers[id] !== p) { return null; }
-            return send('POST', 'Voice/' + v.id + '/Signal', { to: id, data: JSON.stringify(p.pc.localDescription) });
+            return send('POST', 'Voice/' + v.id + '/Signal', {
+                to: id,
+                // Asks the others to send next to nothing while they are silent, so the movie gets the network.
+                data: JSON.stringify({ type: p.pc.localDescription.type, sdp: p.pc.localDescription.sdp.replace(/useinbandfec=1/g, 'useinbandfec=1;usedtx=1') })
+            });
         });
     }
-    function call(v, id, tries) {
-        var p = connect(v, id);
-        function again() {
-            if (voice !== v || v.peers[id] !== p || p.pc.connectionState === 'connected') { return; }
-            if (tries < 2) { call(v, id, tries + 1); return; }
-            hangUp(v, id);
-            toast('Could not connect voice with someone. Their network may block it.');
-        }
-        p.pc.onconnectionstatechange = function () { if (p.pc.connectionState === 'failed') { again(); } };
-        p.timer = setTimeout(again, 15000);
-        describe(v, id, p).catch(function () { });
+    function call(v, id) { describe(v, id, connect(v, id)).catch(function () { }); } // callLost tries again
+    // Calls everyone we should hear but don't. The one who called first does it; the other only steps in
+    // when that takes too long, so two calls don't cross.
+    function callLost() {
+        var v = voice, t = v && v.id && team(v.team), now = Date.now();
+        if (!t || !t.voice) { return; }
+        t.voice.forEach(function (m) {
+            var id = m.id, p = v.peers[id], l = v.lost[id], wait = v.called[id] ? 12000 : 35000;
+            if (id === v.id || (p && p.pc.connectionState === 'connected')) { return; }
+            if (!l) { v.lost[id] = { next: now + wait, tries: 0 }; return; }
+            if (now < l.next) { return; }
+            l.tries++;
+            l.next = now + wait * (l.tries < 3 ? 1 : 2);
+            if (l.tries === 3) { toast('Could not connect voice with ' + m.user.name + '. Still trying.'); }
+            call(v, id);
+        });
     }
     function onSignal(from, to, data) {
         var v = voice;
         if (!v || v.id !== to) { return; } // for another tab
         var d = JSON.parse(data), p = v.peers[from];
         if (d.type === 'offer') {
+            delete v.lost[from]; // the wait starts again
             p = connect(v, from);
             p.pc.setRemoteDescription(d).then(function () { return describe(v, from, p); }).catch(function (e) { console.debug('[Watch Team] voice', e); });
         } else if (p && p.pc.signalingState === 'have-local-offer') {
@@ -424,9 +589,17 @@
         var v = voice;
         if (!v || !v.id) { return; }
         var t = team(v.team), list = t && state.voice ? t.voice.map(function (x) { return x.id; }) : null;
-        if (!list || (list.indexOf(v.id) < 0 && Date.now() - v.at > 8000)) {
+        if (!list) {
             endVoice();
             toast('You left the voice chat.');
+            return;
+        }
+        if (list.indexOf(v.id) < 0) {
+            // The server lost our place: it restarted, or this page slept for a while.
+            if (Date.now() - v.at > 8000) {
+                Object.keys(v.peers).forEach(function (p) { hangUp(v, p); });
+                enter(v).catch(function () { if (voice === v) { endVoice(); toast('You left the voice chat.'); } });
+            }
             return;
         }
         Object.keys(v.peers).forEach(function (id) {
@@ -462,7 +635,7 @@
         function draw() {
             var t = team(id);
             if (!t) { return; }
-            var key = JSON.stringify([watching(t), t.voice, voice && [voice.team, voice.id, voice.muted], state.voice]);
+            var key = JSON.stringify([watching(t), t.voice, voice && [voice.team, voice.id, voice.muted, !!voice.mic], state.voice]);
             if (key !== hereKey) { hereKey = key; here.textContent = ''; add(here, presence(t)); }
             var newest = t.chat.length ? t.chat[t.chat.length - 1].id : 0;
             if (newest !== last) {
@@ -505,13 +678,13 @@
         // Redraw only on real changes, so typing and focus are never interrupted.
         var key = JSON.stringify([view, people, state.invites, state.teams.map(function (t) {
             return [t.id, t.name, t.sharing, t.members, t.invited, t.stream && [t.stream.id, t.stream.title], t.viewers, t.voice, view.name === 'chat' ? 0 : unread(t)];
-        }), voice && [voice.team, voice.id, voice.muted], state.voice]);
+        }), voice && [voice.team, voice.id, voice.muted, !!voice.mic], state.voice]);
         if (key === panelKey) { return; }
         panelKey = key;
-        var draft = panel.querySelector('input'), value = draft ? draft.value : '', focused = draft && document.activeElement === draft, kind = draft && draft.placeholder;
+        var draft = panel.querySelector('input:not([type=range])'), value = draft ? draft.value : '', focused = draft && document.activeElement === draft, kind = draft && draft.placeholder;
         panel.textContent = '';
         ({ home: drawHome, chat: drawChat, invite: drawInvite })[view.name]();
-        var again = panel.querySelector('input');
+        var again = panel.querySelector('input:not([type=range])');
         if (again && again.placeholder === kind) {
             again.value = value;
             again.dispatchEvent(new Event('input'));
@@ -536,8 +709,7 @@
                 add(el('div', 'wt-grow'), el('div', '', t.name), el('div', 'wt-dim', 'Run by ' + t.owner.name)), chatButton(t)));
             if (t.stream) {
                 add(card, add(el('div', 'wt-row'), el('span', 'wt-live'), el('span', 'wt-grow', t.stream.allowed ? t.stream.title : 'Watching something you can’t open'),
-                    joinable(t.stream) ? button('Join', 'wt-main', function () { join(t.id); }) : null));
-                if (t.stream.allowed && t.stream.direct) { add(card, el('div', 'wt-dim', 'Open PR1ME to watch along')); }
+                    t.stream.allowed ? button('Join', 'wt-main', function () { join(t.id); }) : null));
             }
             add(card, presence(t));
             var leave = button('Leave team', 'wt-text', confirmClick('Tap again to leave', function () { act('POST', 'Teams/' + t.id + '/Leave'); }));
@@ -558,13 +730,7 @@
 
     function drawOwn(t) {
         add(panel, add(el('div', 'wt-row'), add(el('div', 'wt-grow'), el('div', '', t.name), el('div', 'wt-dim', 'Your team')), chatButton(t)));
-        var sw = el('button', 'wt-sw');
-        sw.type = 'button';
-        sw.setAttribute('role', 'switch');
-        sw.setAttribute('aria-checked', String(t.sharing));
-        sw.setAttribute('aria-label', 'Share what I watch');
-        sw.appendChild(el('span'));
-        sw.addEventListener('click', function () { act('POST', 'Teams/' + t.id + '/Sharing', { on: !t.sharing }); });
+        var sw = toggle('Share what I watch', t.sharing, function () { act('POST', 'Teams/' + t.id + '/Sharing', { on: !t.sharing }); });
         add(panel, add(el('div', 'wt-row'), add(el('div', 'wt-grow'), el('div', '', 'Share what I watch'),
             el('div', 'wt-dim', t.sharing ? 'From the next video you start' : 'Off: you watch alone')), sw), presence(t));
         t.members.forEach(function (p) { add(panel, personRow(t, p, null, 'Remove')); });
@@ -660,7 +826,7 @@
         var pop = document.getElementById('wt-pop'), want = null;
         if (!player && !onVideoPage()) {
             state.invites.forEach(function (i) { if (!dismissed[i.id]) { want = { key: i.id, invite: i }; } });
-            state.teams.forEach(function (t) { if (t.stream && joinable(t.stream) && !t.isOwner && !dismissed[t.stream.id]) { want = { key: t.stream.id, team: t }; } });
+            state.teams.forEach(function (t) { if (t.stream && t.stream.allowed && !t.isOwner && !dismissed[t.stream.id]) { want = { key: t.stream.id, team: t }; } });
         }
         if (pop && want && pop.dataset.key === want.key) { return; }
         if (pop) { pop.remove(); }
@@ -718,7 +884,7 @@
 
     function makePlayer(id) {
         var root = el('div', 'wt'), stage = el('div', 'wt-stage'), video = el('video'), note = el('span'), side = null;
-        var hls = null, playing = null, subKey = '', lastSeek = 0, lastWake = 0, endedAt = 0, gone = false, opening = false;
+        var hls = null, playing = null, subKey = '', lastSeek = 0, lastWake = 0, endedAt = 0, gone = false, opening = false, copy = null;
         root.id = 'wt-player';
         root.setAttribute('role', 'dialog');
         root.setAttribute('aria-label', 'Watching with your team');
@@ -778,9 +944,47 @@
             send('POST', 'Teams/' + id + '/Control', { playing: s.playing }).catch(function () { toast('Could not reach the team owner.'); refresh(); });
             self.update();
         }
+        // The owner plays the original file in PR1ME. The first browser to join has the server make a copy
+        // that browsers can play, and offers it to the others: one transcode, however many are watching.
+        function source(s) { return !s.direct ? s.id : s.id + '/' + (copy && copy.of === s.id ? 'mine' : s.copy || ''); }
+        function makeCopy(s) {
+            var mine = copy = { of: s.id, id: null, lengths: null, subtitle: null, offered: false, at: 0 };
+            return ask('POST', 'Items/' + s.itemId + '/PlaybackInfo', { userId: userId() }, {
+                UserId: userId(), DeviceProfile: PROFILE, MaxStreamingBitrate: state.maxBitrate, EnableDirectPlay: false, EnableDirectStream: false,
+                EnableTranscoding: true, AllowVideoStreamCopy: true, AllowAudioStreamCopy: true, AlwaysBurnInSubtitleWhenTranscoding: false
+            }).then(function (r) { return r.json(); }).then(function (info) {
+                var m = info.MediaSources[0];
+                mine.id = info.PlaySessionId;
+                mine.subtitle = m.DefaultSubtitleStreamIndex;
+                return pieceLengths(m.TranscodingUrl).then(function (lengths) {
+                    mine.lengths = lengths;
+                    return client().getUrl(m.TranscodingUrl.replace(/^\//, ''));
+                });
+            });
+        }
+        function offerCopy() {
+            var mine = copy;
+            if (!mine || !mine.id || Date.now() - mine.at < (mine.offered ? 10000 : 1500) || (!mine.offered && video.readyState < 2)) { return; }
+            mine.at = Date.now();
+            if (mine.offered) { ask('POST', 'Sessions/Playing/Ping', { playSessionId: mine.id }).catch(function () { }); } // or a long pause ends it
+            send('POST', 'Teams/' + id + '/Copy', { stream: mine.of, playSessionId: mine.id, durations: mine.offered ? undefined : mine.lengths, subtitle: mine.subtitle }).then(function () {
+                mine.offered = true;
+            }, function (e) {
+                mine.offered = false;
+                if (e.status) { refresh(); } // another browser may have been first: update() switches to theirs
+            });
+        }
+        function dropCopy() {
+            var mine = copy;
+            copy = null;
+            if (!mine || !mine.id) { return; }
+            if (mine.offered) { send('DELETE', 'Teams/' + id + '/Copy').catch(function () { }); }
+            ask('DELETE', 'Videos/ActiveEncodings', { deviceId: client().deviceId(), playSessionId: mine.id }).catch(function () { });
+        }
         function leave() {
             gone = true;
             player = null;
+            dropCopy();
             if (hls) { hls.destroy(); }
             video.removeAttribute('src');
             video.load();
@@ -795,21 +999,27 @@
         }
 
         function open(s) {
-            playing = s.id;
+            if (copy && copy.of !== s.id) { dropCopy(); }
+            var url = 'WatchTeam/Teams/' + id + '/hls/' + (s.direct ? s.copy : s.id) + '/main.m3u8', own = s.direct && !s.copy;
             opening = true;
             subKey = '';
-            var c = client(), url = c.getUrl('WatchTeam/Teams/' + id + '/hls/' + s.id + '/main.m3u8');
-            loadHls().then(function (Hls) {
-                if (gone || playing !== s.id) { return; }
+            var c = client(), found = own ? makeCopy(s) : Promise.resolve(c.getUrl(url)), key = playing = source(s);
+            // The owner may have moved on while the player loaded.
+            function here() { var t = team(id); return Math.max(0, livePosition((t && t.stream) || s)); }
+            function again() { setTimeout(function () { if (!gone && playing === key) { dropCopy(); playing = null; refresh(); } }, 2000); }
+            Promise.all([loadHls(), found]).then(function (r) {
+                var Hls = r[0], from = r[1];
+                if (gone || playing !== key) { return; }
                 opening = false;
                 if (hls) { hls.destroy(); hls = null; }
                 if (!Hls.isSupported()) {
-                    video.src = url + '?ApiKey=' + encodeURIComponent(c.accessToken());
-                    video.addEventListener('loadedmetadata', function () { video.currentTime = Math.max(0, livePosition(s)); }, { once: true });
+                    video.src = own ? from : from + '?ApiKey=' + encodeURIComponent(c.accessToken());
+                    video.addEventListener('loadedmetadata', function () { video.currentTime = here(); }, { once: true });
+                    video.onerror = function () { if (video.src) { again(); } };
                     return;
                 }
                 hls = new Hls({
-                    startPosition: Math.max(0, livePosition(s)),
+                    startPosition: here(),
                     maxBufferLength: 20, maxMaxBufferLength: 30, backBufferLength: 60,
                     fragLoadPolicy: { default: { maxTimeToFirstByteMs: 20000, maxLoadTimeMs: 60000, timeoutRetry: { maxNumRetry: 6, retryDelayMs: 500, maxRetryDelayMs: 4000 }, errorRetry: { maxNumRetry: 8, retryDelayMs: 500, maxRetryDelayMs: 4000 } } },
                     xhrSetup: function (x) { x.setRequestHeader('Authorization', 'MediaBrowser Token="' + c.accessToken() + '"'); }
@@ -817,11 +1027,16 @@
                 hls.on(Hls.Events.ERROR, function (_, d) {
                     if (!d.fatal || gone) { return; }
                     if (d.type === Hls.ErrorTypes.MEDIA_ERROR) { hls.recoverMediaError(); return; }
-                    setTimeout(function () { if (!gone && playing === s.id) { playing = null; refresh(); } }, 2000); // open it again
+                    again();
                 });
-                hls.loadSource(url);
+                hls.loadSource(from);
                 hls.attachMedia(video);
-            }).catch(function () { opening = false; playing = null; toast('The player could not load.'); });
+            }).catch(function () {
+                opening = false;
+                if (gone || playing !== key) { return; }
+                toast('The video could not load. Trying again…');
+                again();
+            });
         }
 
         function subtitles(s) {
@@ -867,11 +1082,11 @@
 
         var self = {
             id: id,
+            copying: function () { return !!copy && copy.offered; },
             update: function () {
                 var t = team(id), s = t && t.stream;
                 if (!t) { leave(); toast('You are no longer in this team.'); return; }
                 if (s && !s.allowed) { leave(); toast(t.owner.name + ' switched to something your account can’t open.'); return; }
-                if (s && s.direct) { leave(); toast(t.owner.name + ' now watches in PR1ME. Open PR1ME to watch along.'); return; }
                 stack.textContent = '';
                 watching(t).forEach(function (p) { add(stack, avatar(p)); });
                 who.textContent = s ? 'Watching: ' + names(watching(t)) : '';
@@ -892,7 +1107,9 @@
                 sub.textContent = s.subtitle || '';
                 setIcon(pause, s.playing ? 'pause' : 'play', s.playing ? 'Pause for everyone' : 'Resume for everyone');
                 lastSeek = 0;
-                if (playing !== s.id) { open(s); }
+                // Somebody else's copy was ready first: one is enough.
+                if (copy && !copy.offered && s.copy && s.copy !== copy.id) { dropCopy(); }
+                if (playing !== source(s)) { open(s); }
                 subtitles(s);
                 sync();
             }
@@ -908,6 +1125,7 @@
         var timer = setInterval(function () {
             if (endedAt && Date.now() - endedAt > 60000) { leave(); toast('The team owner stopped watching.'); return; }
             sync();
+            offerCopy();
             // Stay visible for someone moving through the buttons with the keyboard.
             if (!video.paused && Date.now() - lastWake > 3000 && !bot.querySelector(':focus-visible')) { root.classList.add('wt-idle'); }
         }, 500);
@@ -967,8 +1185,8 @@
             var url = info.MediaSources[0].TranscodingUrl;
             if (!/\/master\.m3u8/.test(url)) { return; }
             var mine = shared = { id: info.PlaySessionId, durations: null, known: false };
-            fetch(client().getUrl(url.replace('master.m3u8', 'main.m3u8').replace(/^\//, ''))).then(function (r) { return r.text(); }).then(function (text) {
-                mine.durations = (text.match(/#EXTINF:[\d.]+/g) || []).map(function (l) { return parseFloat(l.slice(8)); });
+            pieceLengths(url).then(function (lengths) {
+                mine.durations = lengths;
                 beat();
             }).catch(function () { if (shared === mine) { shared = null; } });
         } catch (e) { shared = null; }
@@ -1016,6 +1234,7 @@
         if (!e.isTrusted) { return; }
         if (voice && voice.id) { bye('Voice/' + voice.id); }
         if (t && shared && bound) { bye('Teams/' + t.id + '/Stream'); }
+        if (player && player.copying()) { bye('Teams/' + player.id + '/Copy'); }
         function bye(path) { fetch(c.getUrl('WatchTeam/' + path), { method: 'DELETE', keepalive: true, headers: { Authorization: 'MediaBrowser Token="' + c.accessToken() + '"' } }); }
     });
 
@@ -1131,6 +1350,7 @@
                 refresh();
             });
         }
+        callLost();
         if (voice) { allowMic(true); } // in case Jellyfin's player switched it back
         ensureButton();
         watchOwnPlayer();

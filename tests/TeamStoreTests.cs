@@ -149,4 +149,22 @@ public class TeamStoreTests : IDisposable
         Assert.True(_store.SetStream(_id, file with { Position = 90, At = _now }));
         Assert.Equal(6, new LiveStream("t", "tab", Guid.NewGuid(), "x", new double[] { 3, 3 }).Length);
     }
+
+    [Fact]
+    public void Browsers_share_one_copy_of_what_an_owner_plays_in_pr1me()
+    {
+        LiveStream file = new("film", "phone", Guid.NewGuid(), string.Empty, Array.Empty<double>()) { DirectSeconds = 5400, At = _now };
+        LiveStream copy = new("c1", "tab1", file.ItemId, "x", new double[] { 3 }) { CopyOf = "film", At = _now };
+        _store.SetStream(_id, file);
+        Assert.True(_store.SetBrowserCopy(_id, copy)); // new: tell the others
+        Assert.False(_store.SetBrowserCopy(_id, copy));
+        Assert.Null(_store.SetBrowserCopy(_id, copy with { PlaySessionId = "c2", DeviceId = "tab2" })); // one is enough
+        Assert.False(_store.StopBrowserCopy(_id, "tab2"));
+        Assert.Equal("c1", _store.BrowserCopy(_id)!.PlaySessionId);
+        _now = _now.AddSeconds(40); // its browser went away without a word
+        Assert.Null(_store.BrowserCopy(_id));
+        Assert.True(_store.SetBrowserCopy(_id, copy with { DeviceId = "tab2", At = _now }));
+        _store.SetStream(_id, file with { PlaySessionId = "next film", At = _now });
+        Assert.Null(_store.BrowserCopy(_id));
+    }
 }
