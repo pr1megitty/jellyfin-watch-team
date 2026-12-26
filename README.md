@@ -11,7 +11,8 @@ what to watch. Everyone else gets a popup, taps **Join**, and sees exactly what 
 
 | | Team owner | Members |
 |---|---|---|
-| Choose what to watch, seek, audio, subtitles | yes | follow the owner |
+| Choose what to watch, seek, audio | yes | follow the owner |
+| Subtitles | yes | the owner's, or their own choice |
 | Pause and resume for everyone | yes | yes |
 | Invite and remove people | yes | no |
 | Text chat, voice chat, volume, fullscreen, leave | yes | yes |
@@ -25,8 +26,11 @@ people can talk at once. Sound goes directly between browsers and never through 
 
 - Browsers only allow the microphone when Jellyfin is opened with **https**.
 - **Voice volume** changes how loud the others are, without touching the movie.
-- Headphones avoid the others hearing your movie. On Android the **Echo filter** switch helps without them,
-  but the phone then uses its call volume for everything, so it is off at first.
+- Headphones avoid the others hearing your movie. On phones the **Echo filter** switch helps without them,
+  but the phone then uses its call sound for everything, so it is off at first.
+- **iPhones in a browser or the Jellyfin app** play everything as a call while the microphone is on; no page
+  can change that. So you join listening, with the movie's full sound, and press **Talk** to speak. The
+  PR1ME app does not have this limit.
 - A lost connection comes back by itself.
 - Microphone blocked, or no question on Android? Watch Team shows what to do. Chat bubbles that float over
   the page, such as Messenger's, stop Android browsers from asking.

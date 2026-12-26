@@ -17,6 +17,7 @@
         pause: svg('<path d="M8 5v14M16 5v14" stroke-width="4"/>', 26),
         volume: svg('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>'),
         muted: svg('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5"/>'),
+        cc: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 10.5a2 2 0 1 0 0 3M17 10.5a2 2 0 1 0 0 3"/>'),
         mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>'),
         micOff: svg('<path d="M9 9.5V11a3 3 0 0 0 4.6 2.5M15 10.5V6a3 3 0 0 0-5.7-1.3M5.5 11.5a6.5 6.5 0 0 0 10.6 5M18.5 11.5a6.4 6.4 0 0 1-.6 2.7M12 18v3M4 4l16 16"/>'),
         full: svg('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'),
@@ -93,9 +94,10 @@
         '#wt-player{position:fixed;inset:0;z-index:100010;background:#000;display:flex}',
         '.wt-stage{position:relative;flex:1;min-width:0;overflow:hidden}',
         '.wt-stage video{width:100%;height:100%;object-fit:contain;display:block;background:#000}',
-        '.wt-stage video::cue{background:rgba(0,0,0,.55);font-size:90%}',
-        '.wt-stage video::-webkit-media-text-track-container{transform:translateY(-72px);transition:transform .25s}',
-        '.wt-idle .wt-stage video::-webkit-media-text-track-container{transform:none}',
+        '.wt-sub{position:absolute;left:8%;right:8%;bottom:88px;z-index:1;text-align:center;pointer-events:none;transition:bottom .25s;white-space:pre-line;font-size:clamp(17px,3.1vw,38px);line-height:1.3;font-weight:600;color:#fff;text-shadow:0 0 4px #000,0 1px 3px #000,0 0 1px #000}',
+        '.wt-idle .wt-sub{bottom:6%}',
+        '.wt-menu{position:absolute;z-index:3;right:calc(16px + env(safe-area-inset-right,0px));bottom:84px;min-width:200px;max-width:80%;max-height:60%;overflow-y:auto;padding:6px;border-radius:12px;background:rgba(24,18,20,.97);border:1px solid rgba(255,255,255,.14)}',
+        '.wt-menu button{display:block;width:100%;min-height:44px;padding:8px 14px;border:0;border-radius:8px;background:transparent;text-align:left}.wt-menu button:hover{background:rgba(255,255,255,.1)}.wt-menu button[aria-checked=true]{background:rgba(255,255,255,.16);font-weight:700}',
         '.wt-top,.wt-bot{position:absolute;left:0;right:0;display:flex;align-items:center;gap:8px;padding:16px calc(20px + env(safe-area-inset-right,0px)) 16px calc(20px + env(safe-area-inset-left,0px));transition:opacity .25s;z-index:2}',
         '.wt-top{top:0;padding-top:calc(16px + env(safe-area-inset-top,0px));background:linear-gradient(rgba(0,0,0,.7),transparent)}',
         '.wt-bot{bottom:0;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px));background:linear-gradient(transparent,rgba(0,0,0,.75))}',
@@ -112,12 +114,14 @@
         '.wt-note span{padding:10px 18px;border-radius:12px;background:rgba(0,0,0,.65);font-weight:600}',
         '.wt-note span:empty{display:none}',
         '.wt-vol .wt-grow{flex:1}',
+        '.wt-side .wt-lines{min-height:0}.wt-side .wt-chat>div:first-child{flex:0 1 auto;max-height:46vh;overflow-y:auto}',
         '.wt-side{width:300px;flex:none;display:flex;flex-direction:column;padding:16px calc(16px + env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) 16px;background:#161113;border-left:1px solid rgba(255,255,255,.08)}',
         '@media(max-width:699px){#wt-player{flex-direction:column}.wt-side{width:auto;height:45%;border-left:0;border-top:1px solid rgba(255,255,255,.1);padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}}',
-        '#wt-osd{position:fixed;z-index:100003;right:20px;top:84px;width:auto;min-width:40px;padding:0 9px;gap:8px;border-radius:20px;background:rgba(24,18,20,.8);transition:opacity .25s}',
+        '#wt-osd{position:fixed;z-index:100003;right:calc(20px + env(safe-area-inset-right,0px));top:calc(84px + env(safe-area-inset-top,0px));width:auto;min-width:40px;padding:0 9px;gap:8px;border-radius:20px;background:rgba(24,18,20,.8);transition:opacity .25s}',
         '#wt-osd .wt-av{width:26px;height:26px;font-size:12px}#wt-osd .wt-stack:not(:empty){padding-left:8px}',
         '#wt-osd:hover{background:rgba(24,18,20,1)}',
-        '.mouseIdle #wt-osd:not(:focus){opacity:0}',
+        // Comes and goes with the player's own buttons. Not with .mouseIdle: phones always have that.
+        'body:has(.videoOsdBottom-hidden) #wt-osd:not(:focus-visible){opacity:0;pointer-events:none}',
         '.wt-i.wt-new:after{content:"";position:absolute;right:6px;top:6px;width:9px;height:9px;border-radius:50%;background:#ff5c7a}',
         '#wt-drawer{position:fixed;z-index:100004;right:0;top:0;bottom:0}',
         '#wt-toast{position:fixed;z-index:100020;left:50%;bottom:90px;transform:translateX(-50%);padding:10px 18px;border-radius:12px;background:#241b1e;border:1px solid rgba(255,255,255,.14);max-width:90vw}',
@@ -127,6 +131,10 @@
     var state = null, clock = 0, asked = 0, answered = 0;
     var btn = null, panel = null, view = { name: 'home' }, people = null;
     var dismissed = {}, read = {}, heard = {}, voice = null, player = null, chats = [];
+
+    var ANDROID = /Android/i.test(navigator.userAgent);
+    var canSetVolume = (function () { var a = document.createElement('audio'); a.volume = 0.5; return a.volume === 0.5; })(); // iPhones only allow the side buttons
+    var IPHONE = !canSetVolume, PHONE = ANDROID || IPHONE;
 
     /* ---------- helpers ---------- */
 
@@ -238,11 +246,23 @@
             answered = ask;
             clock = s.now - (sent + Date.now()) / 2;
             state = s;
+            keepWish();
             update();
         }, function () { /* offline: the next poll tries again */ });
     }
     function team(id) { return state && state.teams.filter(function (t) { return t.id === id; })[0]; }
     function ownTeam() { return state && state.teams.filter(function (t) { return t.isOwner; })[0]; }
+    // A pause or resume asked for here. Until the owner's player has done it, the server still tells the old
+    // state, which would undo it on this screen for a moment.
+    var wish = null;
+    function keepWish() {
+        state.teams.forEach(function (t) {
+            var x = t.stream;
+            if (!wish || !x || x.id !== wish.id) { return; }
+            if (x.playing === wish.playing || Date.now() - wish.since > 2500) { wish = null; return; }
+            x.playing = wish.playing; x.position = wish.position; x.at = wish.at;
+        });
+    }
     function livePosition(s) { return s.playing ? s.position + (Date.now() + clock - s.at) / 1000 * s.rate : s.position; }
 
     function lastLine(t) { var c = t.chat.filter(function (l) { return !l.system && l.user && l.user.id !== state.me; }); return c.length ? c[c.length - 1].id : 0; }
@@ -339,9 +359,10 @@
         if (state.voice) {
             add(box, el('span', 'wt-label', ''));
             if (voice && voice.team === t.id) {
-                add(box, button(voice.muted ? 'Unmute' : 'Mute', '', toggleMute), button('Leave voice', '', function () { endVoice(); }));
-                if (!voice.id) { add(box, el('span', 'wt-dim', voice.mic ? 'Connecting…' : 'Allow the microphone when your browser asks')); }
-                add(box, volumeRow(), ANDROID ? echoRow() : null);
+                add(box, button(voice.muted ? (PHONE ? 'Talk' : 'Unmute') : 'Mute', '', toggleMute), button('Leave voice', '', function () { endVoice(); }));
+                if (!voice.id) { add(box, el('span', 'wt-dim', voice.mic || voice.muted ? 'Connecting…' : 'Allow the microphone when your browser asks')); }
+                if (IPHONE) { add(box, el('span', 'wt-label', voice.muted ? 'You are listening. Press Talk to speak.' : 'iPhones play everything as a call while the microphone is on. Mute to get the movie’s full sound back.')); }
+                add(box, volumeRow(), PHONE ? echoRow() : null);
             } else {
                 add(box, button('Join voice', '', function () { joinVoice(t.id); }));
             }
@@ -354,20 +375,26 @@
     function redraw() { if (state) { update(); } }
 
     // iOS refuses the microphone while the page's audio is set to playback only, which the Jellyfin app does.
+    // And while a microphone is open, it plays everything as if on a call: quieter, thinner, with its own
+    // volume. No page can change that, so on phones the microphone is only open while someone is not muted.
     var audioType = null;
     function allowMic(on) {
         var a = navigator.audioSession;
         if (!a) { return; }
-        if (on && a.type !== 'play-and-record') { audioType = a.type; a.type = 'play-and-record'; }
-        if (!on && audioType !== null) { a.type = audioType; audioType = null; }
+        if (on) {
+            if (audioType === null) { audioType = a.type; }
+            if (a.type !== 'play-and-record') { a.type = 'play-and-record'; }
+        } else if (audioType !== null) {
+            a.type = 'playback'; // or it stays in call sound
+            a.type = audioType;
+            audioType = null;
+        }
     }
 
-    var ANDROID = /Android/i.test(navigator.userAgent);
-    var canSetVolume = (function () { var a = el('audio'); a.volume = 0.5; return a.volume === 0.5; })(); // iPhones only allow the side buttons
     function loudness() { var v = parseFloat(store('voice-volume')); return v >= 0 && v <= 1 ? v : 1; }
-    // On Android the echo filter makes the phone treat all sound as a call: the volume keys then change the
-    // call, and the movie gets thin and quiet. So it is off there until someone asks for it.
-    function echoFilter() { return !ANDROID || store('echo') === '1'; }
+    // On phones the echo filter turns the movie down and makes the volume keys change a phone call. So it is
+    // off there until someone asks for it.
+    function echoFilter() { return !PHONE || store('echo') === '1'; }
     function openMic() {
         return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: echoFilter(), noiseSuppression: true, autoGainControl: true } });
     }
@@ -381,10 +408,11 @@
         closeMicHelp();
         var v = voice = { team: id, id: null, muted: false, mic: null, ice: [], peers: {}, called: {}, lost: {}, at: 0 };
         redraw();
-        allowMic(true);
-        openMic().then(function (mic) {
-            if (voice !== v) { mic.getTracks().forEach(function (t) { t.stop(); }); return null; }
-            useMic(v, mic);
+        takeMic(v).then(function () {
+            if (voice !== v) { return null; }
+            // An iPhone joins listening, so the movie keeps its sound until this person wants to talk. It
+            // still asks now: not in the middle of the movie, and without a yes the others can't always reach it.
+            if (IPHONE) { v.muted = true; dropMic(v); allowMic(false); }
             return enter(v);
         }).catch(function (e) {
             if (voice !== v) { return; }
@@ -394,23 +422,37 @@
                 : e.status === 409 ? 'This voice chat is full.' : 'Could not join voice (' + (e.status ? e.message : e.name) + '). Please try again.');
         });
     }
-    function useMic(v, mic) {
-        var track = mic.getAudioTracks()[0], old = v.mic;
-        v.mic = mic;
-        track.enabled = !v.muted;
-        track.onended = function () { if (voice === v && v.mic === mic) { newMic(v); } }; // unplugged, or taken by the phone
+    // Sends this sound, or nothing, to everyone.
+    function feed(v, track) {
         Object.keys(v.peers).forEach(function (p) {
-            v.peers[p].pc.getSenders().forEach(function (s) { s.replaceTrack(track).catch(function () { }); });
+            var s = v.peers[p].pc.getSenders()[0];
+            if (s) { s.replaceTrack(track).catch(function () { }); }
         });
-        if (old) { old.getTracks().forEach(function (t) { t.stop(); }); }
+    }
+    function dropMic(v) {
+        if (!v.mic) { return; }
+        v.mic.getTracks().forEach(function (t) { t.onended = null; t.stop(); });
+        v.mic = null;
+    }
+    function takeMic(v) {
+        dropMic(v); // the old one goes first, or phones keep its settings
+        allowMic(true);
+        return openMic().then(function (mic) {
+            if (voice !== v || (PHONE && v.muted)) {
+                mic.getTracks().forEach(function (t) { t.stop(); });
+                if (!voice || voice.muted) { allowMic(false); }
+                return;
+            }
+            var track = mic.getAudioTracks()[0];
+            v.mic = mic;
+            track.enabled = !v.muted;
+            track.onended = function () { if (voice === v && v.mic === mic) { newMic(v); } }; // unplugged, or taken by the phone
+            feed(v, track);
+            redraw();
+        });
     }
     function newMic(v) {
-        // the old one goes first, or Android keeps its settings
-        if (v.mic) { v.mic.getTracks().forEach(function (t) { t.onended = null; t.stop(); }); }
-        return openMic().then(function (mic) {
-            if (voice !== v) { mic.getTracks().forEach(function (t) { t.stop(); }); return; }
-            useMic(v, mic);
-        }).catch(function () { if (voice === v) { endVoice(); toast('The microphone stopped. Join voice again to talk.'); } });
+        return takeMic(v).catch(function () { if (voice === v) { endVoice(); toast('The microphone stopped. Join voice again to talk.'); } });
     }
     function enter(v) {
         v.id = null;
@@ -456,14 +498,18 @@
                 if (ANDROID) { step('Close chat bubbles and other windows that float over the page, such as Messenger’s. Android shows no question under them.'); }
                 step('Press the button below, then Allow.');
             }
-            var retry = button('Try again', 'wt-main', function () { joinVoice(id); });
+            function again() {
+                closeMicHelp();
+                if (!voice || voice.team !== id) { joinVoice(id); } else if (voice.muted) { toggleMute(); }
+            }
+            var retry = button('Try again', 'wt-main', again);
             // Newer Chrome has its own button, which may ask again even after a "no".
             if (blocked && 'HTMLMicrophoneElement' in window) {
                 var native = el('microphone');
                 native.addEventListener('track', function () {
                     // only for the permission: joinVoice opens it with our own settings
                     if (native.track) { native.track.stop(); }
-                    joinVoice(id);
+                    again();
                 });
                 retry = native;
             }
@@ -476,7 +522,7 @@
             (document.fullscreenElement || document.body).appendChild(back);
             back.querySelector('.wt-b').focus();
             if (permission) {
-                permission.onchange = function () { if (permission.state === 'granted' && back.isConnected) { joinVoice(id); } };
+                permission.onchange = function () { if (permission.state === 'granted' && back.isConnected) { again(); } };
             }
         });
     }
@@ -484,7 +530,7 @@
         var v = voice;
         if (!v) { return; }
         voice = null;
-        if (v.mic) { v.mic.getTracks().forEach(function (t) { t.stop(); }); }
+        dropMic(v);
         allowMic(false);
         Object.keys(v.peers).forEach(function (p) { hangUp(v, p); });
         if (v.id) { send('DELETE', 'Voice/' + v.id).then(function () { return refresh(); }, function () { }); }
@@ -495,8 +541,23 @@
         var v = voice;
         if (!v) { return; }
         v.muted = !v.muted;
-        if (v.mic) { v.mic.getAudioTracks()[0].enabled = !v.muted; }
         if (v.id) { tellMuted(v); }
+        if (!PHONE) {
+            if (v.mic) { v.mic.getAudioTracks()[0].enabled = !v.muted; }
+        } else if (v.muted) {
+            feed(v, null);
+            dropMic(v);
+            allowMic(false);
+        } else {
+            takeMic(v).catch(function (e) {
+                if (voice !== v) { return; }
+                v.muted = true;
+                allowMic(false);
+                if (v.id) { tellMuted(v); }
+                redraw();
+                if (e.name === 'NotAllowedError') { micHelp(v.team); } else { toast('No microphone was found.'); }
+            });
+        }
         redraw();
     }
     function hangUp(v, id) {
@@ -512,13 +573,12 @@
         var p = v.peers[id] = { pc: new RTCPeerConnection({ iceServers: v.ice }), audio: el('audio'), at: Date.now(), seen: false };
         p.audio.autoplay = true;
         document.body.appendChild(p.audio);
-        p.pc.ontrack = function (e) { p.audio.srcObject = e.streams[0]; setLoudness(p); p.audio.play().catch(function () { }); };
+        p.pc.ontrack = function (e) { p.audio.srcObject = e.streams[0] || new MediaStream([e.track]); setLoudness(p); p.audio.play().catch(function () { }); };
         p.pc.onconnectionstatechange = function () {
             if (v.peers[id] !== p) { return; }
             if (p.pc.connectionState === 'connected') { delete v.lost[id]; }
             if (p.pc.connectionState === 'failed' && v.called[id] && v.lost[id]) { v.lost[id].next = 0; } // no use waiting
         };
-        v.mic.getTracks().forEach(function (t) { p.pc.addTrack(t, v.mic); });
         return p;
     }
     // How loud the others are. The movie is not touched.
@@ -555,7 +615,13 @@
             });
         });
     }
-    function call(v, id) { describe(v, id, connect(v, id)).catch(function () { }); } // callLost tries again
+    function micTrack(v) { return v.mic ? v.mic.getAudioTracks()[0] : null; }
+    function call(v, id) {
+        var p = connect(v, id);
+        // also without a microphone: it can be put in later without calling again
+        p.pc.addTransceiver(micTrack(v) || 'audio', { direction: 'sendrecv', streams: [v.mic || new MediaStream()] });
+        describe(v, id, p).catch(function () { }); // callLost tries again
+    }
     // Calls everyone we should hear but don't. The one who called first does it; the other only steps in
     // when that takes too long, so two calls don't cross.
     function callLost() {
@@ -579,7 +645,12 @@
         if (d.type === 'offer') {
             delete v.lost[from]; // the wait starts again
             p = connect(v, from);
-            p.pc.setRemoteDescription(d).then(function () { return describe(v, from, p); }).catch(function (e) { console.debug('[Watch Team] voice', e); });
+            p.pc.setRemoteDescription(d).then(function () {
+                var t = p.pc.getTransceivers()[0];
+                t.direction = 'sendrecv';
+                if (t.sender.setStreams) { t.sender.setStreams(v.mic || new MediaStream()); }
+                return t.sender.replaceTrack(micTrack(v));
+            }).then(function () { return describe(v, from, p); }).catch(function (e) { console.debug('[Watch Team] voice', e); });
         } else if (p && p.pc.signalingState === 'have-local-offer') {
             p.pc.setRemoteDescription(d).catch(function (e) { console.debug('[Watch Team] voice', e); });
         }
@@ -885,6 +956,7 @@
     function makePlayer(id) {
         var root = el('div', 'wt'), stage = el('div', 'wt-stage'), video = el('video'), note = el('span'), side = null;
         var hls = null, playing = null, subKey = '', lastSeek = 0, lastWake = 0, endedAt = 0, gone = false, opening = false, copy = null;
+        var line = el('div', 'wt-sub'), cues = [], texts = [], textsOf = null, choice = 'owner', menu = null, keyboard = false;
         root.id = 'wt-player';
         root.setAttribute('role', 'dialog');
         root.setAttribute('aria-label', 'Watching with your team');
@@ -904,14 +976,24 @@
         volume.hidden = probe.volume !== 0.5; // iPhones only allow the side buttons
         volume.addEventListener('input', function () { video.volume = +volume.value; video.muted = false; store('volume', volume.value); });
         var mic = iconButton('mic', 'Join voice', function () { if (voice && voice.team === id) { toggleMute(); } else { joinVoice(id); } });
+        var cc = iconButton('cc', 'Subtitles', function (e) { e.stopPropagation(); toggleMenu(); });
+        cc.hidden = true;
+        cc.setAttribute('aria-haspopup', 'menu');
         var talk = iconButton('chat', 'Chat', toggleChat);
         var full = root.requestFullscreen ? iconButton('full', 'Fullscreen', toggleFull) : null; // iPhone has none for pages
         var top = add(el('div', 'wt-top'), add(el('div', 'wt-grow'), title, sub, who), stack);
-        var bot = add(el('div', 'wt-bot'), pause, time, el('span', 'wt-grow'), mute, volume, mic, talk, full, iconButton('leave', 'Leave', leave));
-        add(stage, video, add(el('div', 'wt-note'), note), top, bot);
+        var bot = add(el('div', 'wt-bot'), pause, time, el('span', 'wt-grow'), mute, volume, mic, cc, talk, full, iconButton('leave', 'Leave', leave));
+        add(stage, video, line, add(el('div', 'wt-note'), note), top, bot);
         document.body.appendChild(add(root, stage));
         appFullscreen(true);
 
+        // A tap on the picture shows or hides the controls, as in any player.
+        function tapped(e) {
+            keyboard = e.detail === 0; // a button pressed with the keyboard is a click too
+            if (menu) { closeMenu(); return; }
+            if (top.contains(e.target) || bot.contains(e.target)) { wake(); return; }
+            if (!root.classList.contains('wt-idle') && Date.now() - lastWake > 250) { root.classList.add('wt-idle'); } else { wake(); }
+        }
         function wake() {
             root.classList.remove('wt-idle');
             lastWake = Date.now();
@@ -920,6 +1002,7 @@
             // Jellyfin's own shortcuts must not react underneath.
             if (!root.contains(e.target) && e.target !== document.body) { return; }
             e.stopPropagation();
+            keyboard = true;
             wake();
             if (/^(INPUT|BUTTON)$/.test(e.target.tagName) && e.key !== 'Escape') { return; }
             if (e.key === ' ' || e.key === 'k') { e.preventDefault(); togglePause(); }
@@ -933,7 +1016,7 @@
             side = add(el('div', 'wt-side'), add(el('div', 'wt-row'), el('h2', 'wt-grow', 'Chat'), iconButton('close', 'Hide chat', toggleChat)), box.root);
             root.appendChild(side);
             talk.classList.remove('wt-new');
-            box.input.focus();
+            if (!PHONE) { box.input.focus(); }
         }
         function togglePause() {
             var t = team(id), s = t && t.stream;
@@ -941,7 +1024,8 @@
             s.position = livePosition(s); // react at once, the owner's player confirms a moment later
             s.at = Date.now() + clock;
             s.playing = !s.playing;
-            send('POST', 'Teams/' + id + '/Control', { playing: s.playing }).catch(function () { toast('Could not reach the team owner.'); refresh(); });
+            wish = { id: s.id, playing: s.playing, position: s.position, at: s.at, since: Date.now() };
+            send('POST', 'Teams/' + id + '/Control', { playing: s.playing }).catch(function () { wish = null; toast('Could not reach the team owner.'); refresh(); });
             self.update();
         }
         // The owner plays the original file in PR1ME. The first browser to join has the server make a copy
@@ -989,6 +1073,7 @@
             video.removeAttribute('src');
             video.load();
             clearInterval(timer);
+            clearInterval(cueTimer);
             window.removeEventListener('keydown', keys, true);
             window.removeEventListener('hashchange', leave);
             window.removeEventListener('popstate', leave);
@@ -1039,24 +1124,64 @@
             });
         }
 
+        // Drawn here, not by the browser: iPhones show no subtitles for this kind of video.
         function subtitles(s) {
-            var key = s.id + '/' + s.textTrack;
+            if (textsOf !== s.itemId) { loadTexts(s); }
+            var index = choice === 'owner' ? s.textTrack : choice, key = s.itemId + '/' + index;
+            if (index === undefined) { index = null; }
             if (key === subKey) { return; }
             subKey = key;
-            Array.prototype.forEach.call(video.querySelectorAll('track'), function (t) { URL.revokeObjectURL(t.src); t.remove(); });
-            if (s.textTrack === null || s.textTrack === undefined) { return; }
-            var c = client();
-            fetch(c.getUrl('Videos/' + s.itemId + '/' + s.itemId + '/Subtitles/' + s.textTrack + '/0/Stream.vtt'), { headers: { Authorization: 'MediaBrowser Token="' + c.accessToken() + '"' } })
-                .then(function (r) { if (!r.ok) { throw new Error(); } return r.blob(); })
-                .then(function (b) {
-                    if (gone || key !== subKey) { return; }
-                    var t = el('track');
-                    t.kind = 'subtitles';
-                    t.src = URL.createObjectURL(new Blob([b], { type: 'text/vtt' }));
-                    t.default = true;
-                    video.appendChild(t);
-                    t.track.mode = 'showing';
-                }).catch(function () { if (key === subKey) { toast('Subtitles could not be loaded.'); } });
+            cues = [];
+            drawCue();
+            if (index === null) { return; }
+            ask('GET', 'Videos/' + s.itemId + '/' + s.itemId + '/Subtitles/' + index + '/0/Stream.js').then(function (r) { return r.json(); }).then(function (d) {
+                if (gone || key !== subKey) { return; }
+                cues = (d.TrackEvents || []).map(function (c) {
+                    // Styling codes are not for reading. It is put on the page as plain text.
+                    return { from: c.StartPositionTicks / 1e7, to: c.EndPositionTicks / 1e7, text: c.Text.replace(/<br\s*\/?>|\\N/gi, '\n').replace(/<[^>]*>|\{\\[^}]*\}/g, '').trim() };
+                });
+                drawCue();
+            }).catch(function () { if (key === subKey) { toast('Subtitles could not be loaded.'); } });
+        }
+        function drawCue() {
+            var now = video.currentTime, text = cues.filter(function (c) { return c.from <= now && now < c.to; }).map(function (c) { return c.text; }).join('\n');
+            if (text !== line.textContent) { line.textContent = text; }
+        }
+        function loadTexts(s) {
+            textsOf = s.itemId;
+            texts = [];
+            choice = 'owner';
+            ask('GET', 'Items/' + s.itemId, { userId: userId() }).then(function (r) { return r.json(); }).then(function (item) {
+                if (gone || textsOf !== s.itemId) { return; }
+                texts = (item.MediaStreams || []).filter(function (m) { return m.Type === 'Subtitle' && m.IsTextSubtitleStream; });
+                cc.hidden = !texts.length;
+            }, function () { textsOf = null; });
+        }
+        function closeMenu() { if (menu) { menu.remove(); menu = null; cc.setAttribute('aria-expanded', 'false'); wake(); } }
+        function toggleMenu() {
+            if (menu) { closeMenu(); return; }
+            var t = team(id);
+            menu = el('div', 'wt-menu');
+            menu.setAttribute('role', 'menu');
+            function item(label, value) {
+                var b = el('button', '', label);
+                b.type = 'button';
+                b.setAttribute('role', 'menuitemradio');
+                b.setAttribute('aria-checked', String(choice === value));
+                b.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    choice = value;
+                    closeMenu();
+                    var now = team(id);
+                    if (now && now.stream) { subtitles(now.stream); }
+                });
+                add(menu, b);
+            }
+            item('Same as ' + (t ? t.owner.name : 'the owner'), 'owner');
+            item('Off', null);
+            texts.forEach(function (m) { item(m.DisplayTitle || m.Language || 'Subtitle ' + m.Index, m.Index); });
+            cc.setAttribute('aria-expanded', 'true');
+            add(stage, menu);
         }
 
         // Follow the owner: small drift is corrected by speed, big jumps by seeking.
@@ -1067,7 +1192,7 @@
             time.textContent = clockText(target) + ' / ' + clockText(s.duration);
             if (opening || video.readyState < 1 || video.seeking) { return; }
             var off = target - video.currentTime;
-            if (Math.abs(off) > (s.playing ? 1.5 : 0.3) && Date.now() - lastSeek > 4000) {
+            if (Math.abs(off) > 1.5 && Date.now() - lastSeek > 4000) {
                 lastSeek = Date.now();
                 video.currentTime = target;
             }
@@ -1116,9 +1241,9 @@
         };
         function onVolume() { setIcon(mute, video.muted ? 'muted' : 'volume', video.muted ? 'Unmute' : 'Mute'); }
         video.addEventListener('volumechange', onVolume);
-        video.addEventListener('click', wake);
-        root.addEventListener('mousemove', wake);
-        root.addEventListener('touchstart', wake, { passive: true });
+        stage.addEventListener('click', tapped);
+        // Phones send a made-up mouse move before each tap: only a real mouse wakes the controls by moving.
+        root.addEventListener('pointermove', function (e) { if (e.pointerType === 'mouse' && (e.movementX || e.movementY) && Date.now() - lastWake > 300) { wake(); } });
         window.addEventListener('keydown', keys, true);
         window.addEventListener('hashchange', leave);
         window.addEventListener('popstate', leave);
@@ -1127,8 +1252,9 @@
             sync();
             offerCopy();
             // Stay visible for someone moving through the buttons with the keyboard.
-            if (!video.paused && Date.now() - lastWake > 3000 && !bot.querySelector(':focus-visible')) { root.classList.add('wt-idle'); }
+            if (!video.paused && !menu && Date.now() - lastWake > 3000 && !(keyboard && bot.contains(document.activeElement))) { root.classList.add('wt-idle'); }
         }, 500);
+        var cueTimer = setInterval(drawCue, 100);
         wake();
         pause.focus({ preventScroll: true });
         return self;
@@ -1262,7 +1388,7 @@
         d = add(el('div', 'wt wt-side'), add(el('div', 'wt-row'), el('h2', 'wt-grow', 'Chat'), iconButton('close', 'Hide chat', function () { d.remove(); })), box.root);
         d.id = 'wt-drawer';
         document.body.appendChild(d);
-        box.input.focus();
+        if (!PHONE) { box.input.focus(); }
     }
     // Typing in any of our boxes must not trigger Jellyfin's player shortcuts.
     ['keydown', 'keyup', 'keypress'].forEach(function (n) {
@@ -1351,7 +1477,7 @@
             });
         }
         callLost();
-        if (voice) { allowMic(true); } // in case Jellyfin's player switched it back
+        if (voice && voice.mic) { allowMic(true); } // in case Jellyfin's player switched it back
         ensureButton();
         watchOwnPlayer();
         // The server pushes changes. This slow poll only covers a dropped connection.
