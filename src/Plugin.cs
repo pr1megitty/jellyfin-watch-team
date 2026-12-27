@@ -118,5 +118,6 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
     public void RegisterServices(IServiceCollection serviceCollection, IServerApplicationHost applicationHost)
     {
         serviceCollection.AddSingleton(_ => new TeamStore(Path.Combine(Plugin.Instance!.DataFolderPath, "teams.json")));
+        serviceCollection.AddHostedService<OwnerWatcher>();
     }
 }

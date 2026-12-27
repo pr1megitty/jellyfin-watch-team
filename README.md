@@ -9,6 +9,10 @@ what to watch. Everyone else gets a popup, taps **Join**, and sees exactly what 
 2. Invite anyone from your server. Only the people you invite can see the team.
 3. Press play on anything. Your team gets a popup on their home screen.
 
+Every user can run a team of their own and be in other people's teams. The owner may play in any Jellyfin
+app. In players without Watch Team's buttons, such as TV apps or a phone app's native player, the popup
+comes after about 10 to 20 seconds.
+
 | | Team owner | Members |
 |---|---|---|
 | Choose what to watch, seek, audio | yes | follow the owner |

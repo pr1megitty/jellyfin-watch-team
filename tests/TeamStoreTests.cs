@@ -167,4 +167,24 @@ public class TeamStoreTests : IDisposable
         _store.SetStream(_id, file with { PlaySessionId = "next film", At = _now });
         Assert.Null(_store.BrowserCopy(_id));
     }
+
+    [Fact]
+    public void What_the_server_sees_is_shared_only_when_nothing_better_reports()
+    {
+        LiveStream seen = Playing(10) with { DeviceId = "phone", DirectSeconds = 100 };
+        Assert.True(_store.SetWatched(_id, seen));
+        string first = _store.Stream(_id)!.PlaySessionId;
+        _now = _now.AddSeconds(10);
+        Assert.False(_store.SetWatched(_id, seen with { Position = 20, At = _now })); // just playing on
+        Assert.Equal(first, _store.Stream(_id)!.PlaySessionId);
+        Assert.False(_store.SetWatched(_id, seen with { DeviceId = "other", At = _now }));
+        Assert.True(_store.SetWatched(_id, seen with { ItemId = Guid.NewGuid(), At = _now })); // next film, new popup
+        Assert.NotEqual(first, _store.Stream(_id)!.PlaySessionId);
+        Assert.False(_store.StopWatched(_id, "other"));
+
+        _store.SetStream(_id, Playing(20) with { DeviceId = "phone" }); // the page reports after all
+        Assert.False(_store.SetWatched(_id, seen with { At = _now }));
+        Assert.False(_store.StopWatched(_id, "phone"));
+        Assert.Equal("a", _store.Stream(_id)!.PlaySessionId);
+    }
 }

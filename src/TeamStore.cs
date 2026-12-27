@@ -41,6 +41,9 @@ public record LiveStream(string PlaySessionId, string DeviceId, Guid ItemId, str
     /// <summary>Length in seconds when the owner plays the original file in PR1ME. There is no transcode to share then.</summary>
     public double? DirectSeconds { get; init; }
 
+    /// <summary>Seen by the server in the owner's session, not reported by the owner's page or by PR1ME.</summary>
+    public bool Watched { get; init; }
+
     public double Length => DirectSeconds ?? Durations.Sum();
 
     public double PositionAt(DateTime now) => Playing ? Position + ((now - At).TotalSeconds * Rate) : Position;
@@ -189,6 +192,39 @@ public class TeamStore
                 || old.Subtitle != next.Subtitle
                 || Math.Abs(old.Rate - next.Rate) > 0.01
                 || Math.Abs(old.PositionAt(next.At) - next.Position) > 1;
+        }
+    }
+
+    /// <summary>
+    /// The same for what the server saw the owner play. Only when nothing better reports: the owner's own
+    /// page or PR1ME, or another device that is already shared.
+    /// </summary>
+    public bool SetWatched(Guid id, LiveStream next)
+    {
+        lock (_lock)
+        {
+            LiveStream? old = Stream(id);
+            bool same = old is { Watched: true } && old.DeviceId == next.DeviceId;
+            if (old != null && !same && Now() - old.At < TimeSpan.FromSeconds(20))
+            {
+                return false;
+            }
+
+            return SetStream(id, next with { Watched = true, PlaySessionId = same && old!.ItemId == next.ItemId ? old.PlaySessionId : Guid.NewGuid().ToString("N") });
+        }
+    }
+
+    public bool StopWatched(Guid id, string deviceId)
+    {
+        lock (_lock)
+        {
+            if (Stream(id) is not { Watched: true } stream || stream.DeviceId != deviceId)
+            {
+                return false;
+            }
+
+            Stop(id);
+            return true;
         }
     }
 

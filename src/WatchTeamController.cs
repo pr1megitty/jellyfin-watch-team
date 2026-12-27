@@ -42,7 +42,7 @@ public record CopyBody(string? Stream, string? PlaySessionId, double[]? Duration
 public class WatchTeamController : ControllerBase
 {
     private const int MaxSegments = 50000;
-    private const string AppClient = "PR1ME";
+    internal const string AppClient = "PR1ME";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     // Asked for once per request: a long chat names the same few people again and again.
@@ -606,23 +606,9 @@ public class WatchTeamController : ControllerBase
     /// Tells the team's web clients to fetch their state again. It carries no content, and only goes to
     /// devices running this plugin's script, so native apps never see it.
     /// </summary>
-    private Task Notify(Team team, string? exceptDevice = null)
-    {
-        var people = team.Members.Concat(team.Invited).Append(team.OwnerId).ToHashSet();
-        return Task.WhenAll(_store.DevicesOf(people).Where(d => d != exceptDevice).Select(device => Push(device, new { })));
-    }
+    private Task Notify(Team team, string? exceptDevice = null) => OwnerWatcher.Notify(_store, _sessions, team, exceptDevice);
 
-    private async Task Push(string device, object arguments)
-    {
-        try
-        {
-            await _sessions.SendMessageToUserDeviceSessions(device, SessionMessageType.GeneralCommand, new { Name = "WatchTeam", Arguments = arguments }, CancellationToken.None).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            // A closed tab. It catches up by polling when it returns.
-        }
-    }
+    private Task Push(string device, object arguments) => OwnerWatcher.Push(_sessions, device, arguments);
 
     private SessionInfo? SessionOf(Guid user, string device) => _sessions.Sessions.FirstOrDefault(s => s.UserId == user && s.DeviceId == device);
 
