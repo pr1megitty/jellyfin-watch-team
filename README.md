@@ -48,20 +48,25 @@ people can talk at once. Sound goes directly between browsers and never through 
 
 - See how many teams exist, who owns them and who is in them, and delete any team
 - Hide Watch Team completely from selected users
-- Highest quality of the shared stream
+- Highest quality of the shared stream, or no limit
 - Allow or block Watch Team in PR1ME, and the largest file PR1ME teams may watch
 - Turn voice chat on or off, and set the STUN and TURN servers
 
 ## One transcode for everyone
 
-Members do not start their own stream. The server hands them the same video pieces it already made for
-the owner, so ten viewers cost the same CPU or GPU work as one. Your upload still grows with every
+The server hands members the same video pieces it already made for the owner, so ten viewers cost the same
+CPU or GPU work as one. Your upload still grows with every
 viewer: five members at 8 Mbps need about 40 Mbps.
 
 To make one stream work in every browser, the owner's video is sent as H.264 and AAC stereo, up to 1080p
 and 10 Mbps (you can change the limit), while sharing. A file that already fits is copied, not re-encoded. This applies whenever the
 owner has members and **Share what I watch** is on, even if nobody has joined yet. Switch it off to watch
 alone with normal playback.
+
+AV1 and HEVC (SDR) files are the exception, because as H.264 they grow to several times their size. A member
+whose device plays the original picture gets it copied, not re-encoded: less to download, full quality, and
+only the sound costs a little CPU. If the file is AV1, the device only plays HEVC and your server allows HEVC
+encoding, that member gets an HEVC stream of their own.
 
 ## Privacy
 

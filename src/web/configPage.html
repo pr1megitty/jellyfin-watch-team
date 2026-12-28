@@ -13,8 +13,8 @@
 
                 <h3>Shared stream</h3>
                 <div class="inputContainer">
-                    <input is="emby-input" type="number" id="wtMbps" min="1" max="100" step="0.5" label="Highest quality (Mbps)" />
-                    <div class="fieldDescription">Every member downloads this much from your server. Applies from the next video.</div>
+                    <input is="emby-input" type="number" id="wtMbps" min="0" max="1000" step="0.5" label="Highest quality (Mbps, 0 for no limit)" />
+                    <div class="fieldDescription">The most a member downloads from your server. Applies from the next video.</div>
                 </div>
 
                 <h3>PR1ME app</h3>
@@ -142,7 +142,7 @@
                 e.preventDefault();
                 Dashboard.showLoadingMsg();
                 ApiClient.getPluginConfiguration(pluginId).then(function (config) {
-                    config.MaxMbps = Math.min(100, Math.max(1, parseFloat($('wtMbps').value) || 10));
+                    config.MaxMbps = Math.min(1000, Math.max(0, parseFloat($('wtMbps').value) || 0));
                     config.AppEnabled = $('wtApp').checked;
                     config.AppMaxMbps = Math.min(1000, Math.max(0, parseFloat($('wtAppMbps').value) || 0));
                     config.VoiceEnabled = $('wtVoice').checked;

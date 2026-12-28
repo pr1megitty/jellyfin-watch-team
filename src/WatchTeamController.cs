@@ -31,7 +31,7 @@ public record MutedBody(bool Muted);
 public record SignalBody(string? To, string? Data);
 
 /// <summary>With an ItemId the owner plays that original file in PR1ME. Without one it is the transcode PlaySessionId.</summary>
-public record StreamBody(string? PlaySessionId, double Position, bool Playing, double Rate, double[]? Durations, Guid? ItemId = null);
+public record StreamBody(string? PlaySessionId, double Position, bool Playing, double Rate, double[]? Durations, Guid? ItemId = null, int? Audio = null);
 
 /// <summary>A browser member's transcode of the original file that the owner plays in PR1ME.</summary>
 public record CopyBody(string? Stream, string? PlaySessionId, double[]? Durations, int? Subtitle);
@@ -122,7 +122,7 @@ public class WatchTeamController : ControllerBase
             now = Ms(_store.Now()),
             me = me.Id.ToString("N"),
             voice = Config.VoiceEnabled,
-            maxBitrate = (int)(Math.Clamp(Config.MaxMbps, 1, 100) * 1_000_000),
+            maxBitrate = (int)((Config.MaxMbps <= 0 ? 1000 : Math.Clamp(Config.MaxMbps, 1, 1000)) * 1_000_000),
             appHosts = true, // tells PR1ME that this version takes owners who play the original file
             appMaxMbps = Config.AppMaxMbps,
             teams = teams.Where(t => t.Has(me.Id)).Select(t => Describe(t, me)),
@@ -361,7 +361,7 @@ public class WatchTeamController : ControllerBase
             subtitle = TextSubtitle(job, subtitle);
         }
 
-        bool changed = _store.SetStream(id, next with { Position = body.Position, Playing = body.Playing, Rate = body.Rate, Subtitle = subtitle, At = _store.Now() });
+        bool changed = _store.SetStream(id, next with { Position = body.Position, Playing = body.Playing, Rate = body.Rate, Subtitle = subtitle, Audio = body.Audio, At = _store.Now() });
         if (changed)
         {
             await Notify(team).ConfigureAwait(false);
@@ -555,7 +555,8 @@ public class WatchTeamController : ControllerBase
                 rate = stream.Rate,
                 at = Ms(stream.At),
                 copy = copy?.PlaySessionId, // what browsers play when the owner is in PR1ME
-                textTrack = item == null ? null : (copy ?? stream).Subtitle
+                textTrack = item == null ? null : (copy ?? stream).Subtitle,
+                audio = stream.Audio
             }
         };
     }

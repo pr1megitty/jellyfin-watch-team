@@ -33,6 +33,9 @@ public record LiveStream(string PlaySessionId, string DeviceId, Guid ItemId, str
 
     public int? Subtitle { get; init; }
 
+    /// <summary>The sound track the owner's page plays, for members who get their own picture.</summary>
+    public int? Audio { get; init; }
+
     public DateTime At { get; init; }
 
     /// <summary>For a browser copy: the owner's PlaySessionId it was made for.</summary>

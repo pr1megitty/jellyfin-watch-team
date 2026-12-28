@@ -987,7 +987,7 @@
 
     function makePlayer(id) {
         var root = el('div', 'wt'), stage = el('div', 'wt-stage'), video = el('video'), note = el('span'), side = null;
-        var hls = null, playing = null, subKey = '', lastSeek = 0, seen = null, lastWake = 0, endedAt = 0, gone = false, opening = false, copy = null;
+        var hls = null, playing = null, subKey = '', lastSeek = 0, seen = null, lastWake = 0, endedAt = 0, gone = false, opening = false, copy = null, noOwn = null;
         var line = el('div', 'wt-sub'), cues = [], texts = [], textsOf = null, choice = 'owner', menu = null, keyboard = false, cueSize = 1;
         root.id = 'wt-player';
         root.setAttribute('role', 'dialog');
@@ -1057,29 +1057,62 @@
             send('POST', 'Teams/' + id + '/Control', { playing: s.playing }).catch(function () { wish = null; toast('Could not reach the team owner.'); refresh(); });
             self.update();
         }
+        // Jellyfin turns a small AV1 or HEVC file into an H.264 stream several times its size, too much for many
+        // connections. A viewer whose device plays the original picture gets that, copied and not re-encoded.
+        // One that plays HEVC but not AV1 gets HEVC. Everyone else shares the H.264 stream.
+        function ownPicture(s) {
+            return ask('GET', 'Items/' + s.itemId, { userId: userId() }).then(function (r) { return r.json(); }).then(function (item) {
+                var all = item.MediaStreams || [], v = all.filter(function (m) { return m.Type === 'Video'; })[0], caps = navigator.mediaCapabilities;
+                // A picture subtitle the owner chose is part of the shared picture only.
+                var burned = !s.direct && s.textTrack === null && all.some(function (m) { return m.Type === 'Subtitle' && !m.IsTextSubtitleStream; });
+                if (!v || !caps || burned || v.VideoRangeType !== 'SDR' || !/^(av1|hevc)$/.test(v.Codec) || !/^main( 10)?$/i.test(v.Profile || '')) { return null; }
+                function plays(type) {
+                    return caps.decodingInfo({ type: 'media-source', video: { contentType: 'video/mp4; codecs="' + type + '"', width: v.Width, height: v.Height, bitrate: v.BitRate || 8000000, framerate: v.RealFrameRate || 24 } })
+                        .then(function (r) { return r.supported && r.smooth; }, function () { return false; });
+                }
+                var hevc = plays('hvc1.2.4.L' + (v.Codec === 'hevc' && v.Level || 120) + '.B0');
+                if (v.Codec === 'hevc') { return hevc.then(function (ok) { return ok ? { codec: 'hevc', original: true } : null; }); }
+                return plays('av01.0.' + ('0' + (v.Level || 8)).slice(-2) + 'M.' + (v.BitDepth === 10 ? '10' : '08')).then(function (ok) {
+                    return ok ? { codec: 'av1', original: true } : hevc.then(function (ok) { return ok ? { codec: 'hevc', original: false } : null; });
+                });
+            });
+        }
         // The owner plays the original file in PR1ME. The first browser to join has the server make a copy
         // that browsers can play, and offers it to the others: one transcode, however many are watching.
-        function source(s) { return !s.direct ? s.id : s.id + '/' + (copy && copy.of === s.id ? 'mine' : s.copy || ''); }
-        function makeCopy(s) {
-            var mine = copy = { of: s.id, id: null, lengths: null, subtitle: null, offered: false, at: 0 };
+        function source(s) { return noOwn !== s.itemId ? s.id + '/own' : !s.direct ? s.id : s.id + '/' + (copy && copy.of === s.id ? 'mine' : s.copy || ''); }
+        function makeCopy(s, own) {
+            var mine = copy = { of: s.id, id: null, lengths: null, subtitle: null, offered: false, own: !!own, at: 0 }, profile = PROFILE;
+            if (own) {
+                profile = Object.assign({}, PROFILE, { CodecProfiles: [], TranscodingProfiles: [Object.assign({}, PROFILE.TranscodingProfiles[0], { VideoCodec: own.original ? own.codec : own.codec + ',h264' })] });
+            }
             return ask('POST', 'Items/' + s.itemId + '/PlaybackInfo', { userId: userId() }, {
-                UserId: userId(), DeviceProfile: PROFILE, MaxStreamingBitrate: state.maxBitrate, EnableDirectPlay: false, EnableDirectStream: false,
+                UserId: userId(), DeviceProfile: profile, MaxStreamingBitrate: state.maxBitrate, AudioStreamIndex: own && s.audio !== null ? s.audio : undefined, EnableDirectPlay: false, EnableDirectStream: false,
                 EnableTranscoding: true, AllowVideoStreamCopy: true, AllowAudioStreamCopy: true, AlwaysBurnInSubtitleWhenTranscoding: false
             }).then(function (r) { return r.json(); }).then(function (info) {
                 var m = info.MediaSources[0];
                 mine.id = info.PlaySessionId;
-                mine.subtitle = m.DefaultSubtitleStreamIndex;
+                mine.subtitle = m.DefaultSubtitleStreamIndex >= 0 ? m.DefaultSubtitleStreamIndex : null;
+                var full = client().getUrl(m.TranscodingUrl.replace(/^\//, ''));
+                if (own) {
+                    // Only worth it when the server does what was asked for. It picks H.264 when it may not make HEVC.
+                    if (/SubtitleMethod=Encode/i.test(full) || (own.original ? /TranscodeReasons=[^&]*(Video|Bitrate)/i : /TranscodeReasons=[^&]*Bitrate/i).test(full)) { throw new Error('no own picture'); }
+                    return fetch(full).then(function (r) { return r.text(); }).then(function (text) {
+                        if (!(own.codec === 'av1' ? /av01/ : /hvc1|hev1/).test(text)) { throw new Error('no own picture'); }
+                        return full;
+                    });
+                }
                 return pieceLengths(m.TranscodingUrl).then(function (lengths) {
                     mine.lengths = lengths;
-                    return client().getUrl(m.TranscodingUrl.replace(/^\//, ''));
+                    return full;
                 });
             });
         }
         function offerCopy() {
             var mine = copy;
-            if (!mine || !mine.id || Date.now() - mine.at < (mine.offered ? 10000 : 1500) || (!mine.offered && video.readyState < 2)) { return; }
+            if (!mine || !mine.id || Date.now() - mine.at < (mine.offered || mine.own ? 10000 : 1500) || (!mine.offered && video.readyState < 2)) { return; }
             mine.at = Date.now();
-            if (mine.offered) { ask('POST', 'Sessions/Playing/Ping', { playSessionId: mine.id }).catch(function () { }); } // or a long pause ends it
+            if (mine.offered || mine.own) { ask('POST', 'Sessions/Playing/Ping', { playSessionId: mine.id }).catch(function () { }); } // or a long pause ends it
+            if (mine.own) { return; }
             send('POST', 'Teams/' + id + '/Copy', { stream: mine.of, playSessionId: mine.id, durations: mine.offered ? undefined : mine.lengths, subtitle: mine.subtitle }).then(function () {
                 mine.offered = true;
             }, function (e) {
@@ -1114,10 +1147,16 @@
 
         function open(s) {
             if (copy && copy.of !== s.id) { dropCopy(); }
-            var url = 'WatchTeam/Teams/' + id + '/hls/' + (s.direct ? s.copy : s.id) + '/main.m3u8', own = s.direct && !s.copy;
+            var url = 'WatchTeam/Teams/' + id + '/hls/' + (s.direct ? s.copy : s.id) + '/main.m3u8', alone = noOwn !== s.itemId, own = alone || (s.direct && !s.copy);
             opening = true;
             subKey = '';
-            var c = client(), found = own ? makeCopy(s) : Promise.resolve(c.getUrl(url)), key = playing = source(s);
+            var c = client(), key = playing = source(s);
+            var found = !own ? Promise.resolve(c.getUrl(url)) : !alone ? makeCopy(s) : ownPicture(s).then(function (kind) {
+                if (gone || playing !== key) { return null; }
+                if (!kind) { throw new Error('no own picture'); }
+                return makeCopy(s, kind);
+            });
+            function share() { dropCopy(); noOwn = s.itemId; playing = null; opening = false; self.update(); }
             // The owner may have moved on while the player loaded.
             function here() { var t = team(id); return Math.max(0, livePosition((t && t.stream) || s)); }
             function again() { setTimeout(function () { if (!gone && playing === key) { dropCopy(); playing = null; refresh(); } }, 2000); }
@@ -1140,14 +1179,16 @@
                 });
                 hls.on(Hls.Events.ERROR, function (_, d) {
                     if (!d.fatal || gone) { return; }
-                    if (d.type === Hls.ErrorTypes.MEDIA_ERROR) { hls.recoverMediaError(); return; }
+                    if (d.type === Hls.ErrorTypes.MEDIA_ERROR) { if (alone) { share(); } else { hls.recoverMediaError(); } return; }
                     again();
                 });
+                if (alone) { subtitles(s); }
                 hls.loadSource(from);
                 hls.attachMedia(video);
             }).catch(function () {
-                opening = false;
                 if (gone || playing !== key) { return; }
+                if (alone) { share(); return; }
+                opening = false;
                 toast('The video could not load. Trying again…');
                 again();
             });
@@ -1156,7 +1197,7 @@
         // Drawn here, not by the browser: iPhones show no subtitles for this kind of video.
         function subtitles(s) {
             if (textsOf !== s.itemId) { loadTexts(s); }
-            var index = choice === 'owner' ? s.textTrack : choice, key = s.itemId + '/' + index;
+            var index = choice !== 'owner' ? choice : s.direct && copy && copy.own ? copy.subtitle : s.textTrack, key = s.itemId + '/' + index;
             if (index === undefined) { index = null; }
             if (key === subKey) { return; }
             subKey = key;
@@ -1295,7 +1336,7 @@
                 sub.textContent = s.subtitle || '';
                 setIcon(pause, s.playing ? 'pause' : 'play', s.playing ? 'Pause for everyone' : 'Resume for everyone');
                 // Somebody else's copy was ready first: one is enough.
-                if (copy && !copy.offered && s.copy && s.copy !== copy.id) { dropCopy(); }
+                if (copy && !copy.own && !copy.offered && s.copy && s.copy !== copy.id) { dropCopy(); }
                 if (playing !== source(s)) { open(s); }
                 subtitles(s);
                 sync();
@@ -1374,7 +1415,7 @@
             var info = typeof xhr.response === 'string' ? JSON.parse(xhr.response) : xhr.response;
             var url = info.MediaSources[0].TranscodingUrl;
             if (!/\/master\.m3u8/.test(url)) { return; }
-            var mine = shared = { id: info.PlaySessionId, durations: null, known: false };
+            var track = /[?&]AudioStreamIndex=(\d+)/i.exec(url), mine = shared = { id: info.PlaySessionId, durations: null, audio: track ? +track[1] : undefined, known: false };
             pieceLengths(url).then(function (lengths) {
                 mine.durations = lengths;
                 beat();
@@ -1391,7 +1432,7 @@
         send('POST', 'Teams/' + t.id + '/Stream', {
             playSessionId: s.id, position: v.currentTime, rate: v.playbackRate || 1,
             playing: !v.paused && !v.seeking && v.readyState > 2,
-            durations: s.known ? undefined : s.durations
+            durations: s.known ? undefined : s.durations, audio: s.audio
         }).then(function () { s.known = true; if (!team(t.id).stream) { refresh(); } }, function (e) { if (e.status === 409 && s.known) { s.known = false; again = true; } }).then(function () {
             busy = false;
             if (again) { again = false; beat(); }

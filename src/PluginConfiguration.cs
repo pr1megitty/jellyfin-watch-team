@@ -7,7 +7,7 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Comma-separated ids of users who do not get Watch Team at all.</summary>
     public string HiddenUserIds { get; set; } = string.Empty;
 
-    /// <summary>Highest quality of the shared stream.</summary>
+    /// <summary>Highest quality of the shared stream. 0 is no limit.</summary>
     public double MaxMbps { get; set; } = 10;
 
     /// <summary>Watch Team in the PR1ME app, where everyone plays the original file.</summary>
