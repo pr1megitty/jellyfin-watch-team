@@ -987,7 +987,7 @@
 
     function makePlayer(id) {
         var root = el('div', 'wt'), stage = el('div', 'wt-stage'), video = el('video'), note = el('span'), side = null;
-        var hls = null, playing = null, subKey = '', lastSeek = 0, seen = null, lastWake = 0, endedAt = 0, gone = false, opening = false, copy = null, noOwn = null;
+        var hls = null, playing = null, subKey = '', lastSeek = 0, seen = null, lastWake = 0, endedAt = 0, gone = false, opening = false, copy = null, noOwn = null, jumped = 0, lead = 0, ahead = false;
         var line = el('div', 'wt-sub'), cues = [], texts = [], textsOf = null, choice = 'owner', menu = null, keyboard = false, cueSize = 1;
         root.id = 'wt-player';
         root.setAttribute('role', 'dialog');
@@ -1173,7 +1173,7 @@
                 }
                 hls = new Hls({
                     startPosition: here(),
-                    maxBufferLength: 20, maxMaxBufferLength: 30, backBufferLength: 60,
+                    maxBufferLength: 60, maxMaxBufferLength: 90, backBufferLength: 60,
                     fragLoadPolicy: { default: { maxTimeToFirstByteMs: 20000, maxLoadTimeMs: 60000, timeoutRetry: { maxNumRetry: 6, retryDelayMs: 500, maxRetryDelayMs: 4000 }, errorRetry: { maxNumRetry: 8, retryDelayMs: 500, maxRetryDelayMs: 4000 } } },
                     xhrSetup: function (x) { x.setRequestHeader('Authorization', 'MediaBrowser Token="' + c.accessToken() + '"'); }
                 });
@@ -1185,6 +1185,8 @@
                 if (alone) { subtitles(s); }
                 hls.loadSource(from);
                 hls.attachMedia(video);
+                jumped = Date.now();
+                ahead = false;
             }).catch(function () {
                 if (gone || playing !== key) { return; }
                 if (alone) { share(); return; }
@@ -1289,23 +1291,34 @@
             if (seen && Math.abs(target - seen.at - (s.playing ? (now - seen.when) / 1000 * s.rate : 0)) > 1.5) { lastSeek = 0; }
             seen = { at: target, when: now };
             if (opening || video.readyState < 1 || video.seeking) { return; }
-            var off = target - video.currentTime, gap = Math.abs(off), since = now - lastSeek;
-            // After a jump the rest is closed by speed: on a slow phone every jump lands late again.
-            if (s.playing ? (gap > 4 && since > 4000) || (gap > 1.5 && since > 20000) : gap > 1.5 && since > 4000) {
+            // How long this connection needs before it shows a picture after a jump.
+            if (jumped && video.readyState > 2) { lead = Math.min(15, (now - jumped) / 1000); jumped = 0; }
+            var off = target - video.currentTime, gap = Math.abs(off), since = now - lastSeek, left = 0, there = false;
+            for (var i = 0; i < video.buffered.length; i++) {
+                if (video.buffered.start(i) <= video.currentTime + 0.1 && video.buffered.end(i) > video.currentTime) { left = video.buffered.end(i) - video.currentTime; }
+                if (video.buffered.start(i) <= target && video.buffered.end(i) > target + 1) { there = true; }
+            }
+            // Jumping to what is not loaded yet throws away the piece on its way. On a slow connection that never
+            // ends, so there it may fall further behind, and a jump aims at where the owner will be by then.
+            var skipped = lastSeek === 0, far = there ? 4 : 4 + 1.5 * lead, stuck = s.playing && video.readyState < 3;
+            if (ahead && (off > -0.3 || !s.playing)) { ahead = false; }
+            if (!ahead && (s.playing ? (gap > far && since > 4000 && (!stuck || there || skipped || since > 30000)) || (gap > 1.5 && there && since > 20000) : gap > 1.5 && since > 4000)) {
                 lastSeek = now;
-                video.currentTime = target;
-                gap = 0;
+                ahead = s.playing && !there && lead > 1;
+                video.currentTime = Math.min(target + (ahead ? lead : 0), Math.max(0, s.duration - 0.5));
+                if (!there) { jumped = now; }
+                off = gap = 0;
             }
             // Once closing a gap, go on until it is really closed.
             var closing = Math.abs(video.playbackRate - s.rate) > 0.001;
-            var rate = !s.playing || gap < (closing ? 0.1 : 0.5) ? s.rate : s.rate * (1 + (off > 0 ? 1 : -1) * (gap > 1 ? 0.06 : 0.03));
+            var rate = !s.playing || gap < (closing ? 0.1 : 0.5) || (off > 0 && left < 5) ? s.rate : s.rate * (1 + (off > 0 ? 1 : -1) * (gap > 1 ? 0.06 : 0.03));
             if (Math.abs(video.playbackRate - rate) > 0.001) { video.playbackRate = rate; }
-            if (s.playing && video.paused) {
+            if (s.playing && !ahead && video.paused) {
                 video.play().catch(function (e) {
                     if (e.name === 'NotAllowedError' && !video.muted) { video.muted = true; toast('Sound is off. Tap the speaker to turn it on.'); }
                 });
-            } else if (!s.playing && !video.paused) { video.pause(); }
-            note.textContent = !s.playing ? 'Paused' : video.readyState < 3 ? 'Loading…' : '';
+            } else if ((!s.playing || ahead) && !video.paused) { video.pause(); }
+            note.textContent = !s.playing ? 'Paused' : ahead || video.readyState < 3 ? 'Loading…' : '';
         }
 
         var self = {
