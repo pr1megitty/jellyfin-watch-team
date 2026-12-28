@@ -9,6 +9,14 @@
         "imageUrl": "",
         "versions": [
             {
+                "version": "1.4.2.0",
+                "changelog": "Fixes endless loading for viewers on slower connections. The player no longer throws away the piece it is loading to catch up with the owner. It keeps more video ready, and on a slow connection it may run some seconds behind instead of getting stuck.",
+                "targetAbi": "12.0.0.0",
+                "sourceUrl": "https://github.com/pr1megitty/jellyfin-watch-team/releases/download/v1.4.2.0/watch-team_1.4.2.0.zip",
+                "checksum": "e5bce87dfbc8a5618889fac7ba3711e6",
+                "timestamp": "2026-12-28T18:23:09Z"
+            },
+            {
                 "version": "1.4.1.0",
                 "changelog": "Fixes endless loading for viewers in Jellyfin. AV1 and HEVC files are sent to them in the original picture when their device can play it, instead of a version several times larger. Devices that play HEVC but not AV1 get HEVC. The quality setting can be 0 for no limit.",
                 "targetAbi": "12.0.0.0",
