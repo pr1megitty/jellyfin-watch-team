@@ -19,7 +19,7 @@ comes after about 10 to 20 seconds.
 | Subtitles | yes | the owner's, or their own choice, in the look set under Settings > Subtitles on their device |
 | Pause and resume for everyone | yes | yes |
 | Invite and remove people | yes | no |
-| Text chat, voice chat, volume, fullscreen, leave | yes | yes |
+| Text chat, voice chat, voice volume, fullscreen, leave | yes | yes |
 
 Everyone sees who is watching right now, with a short message when someone joins or leaves.
 
@@ -29,7 +29,8 @@ Any team member can press **Join voice**, also when nobody is watching, and mute
 people can talk at once. Sound goes directly between browsers and never through your server.
 
 - Browsers only allow the microphone when Jellyfin is opened with **https**.
-- **Voice volume** changes how loud the others are, without touching the movie.
+- **Voice volume**, in the panel and in the player, sets how loud the others are compared with the movie, up to 200%.
+  The device's volume buttons change both.
 - Headphones avoid the others hearing your movie. On phones the **Echo filter** switch helps without them,
   but the phone then uses its call sound for everything, so it is off at first.
 - **iPhones in a browser or the Jellyfin app** play everything as a call while the microphone is on; no page

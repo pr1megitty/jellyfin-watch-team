@@ -108,8 +108,8 @@
         '.wt-stack{display:flex}.wt-stack .wt-av{margin-left:-8px;border:2px solid #111}',
         '.wt-time{font-variant-numeric:tabular-nums;white-space:nowrap}',
         '.wt-bot input[type=range]{width:90px;flex:none;padding:0;height:24px;accent-color:#fff;border:0;background:transparent}',
-        '.wt-bot input[hidden]{display:none}',
-        '@media(max-width:699px){.wt-bot input[type=range]{display:none}}',
+        '.wt-talkvol{display:flex;align-items:center;gap:8px}.wt-talkvol svg{width:22px;height:22px}.wt-talkvol[hidden],.wt-bot button[hidden]{display:none}',
+        '@media(max-width:699px){.wt-talkvol{position:absolute;left:28px;right:28px;bottom:100%}.wt-bot .wt-talkvol input[type=range]{flex:1}}',
         '.wt-note{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:1}',
         '.wt-note span{padding:10px 18px;border-radius:12px;background:rgba(0,0,0,.65);font-weight:600}',
         '.wt-note span:empty{display:none}',
@@ -133,8 +133,11 @@
     var dismissed = {}, read = {}, heard = {}, voice = null, player = null, chats = [];
 
     var ANDROID = /Android/i.test(navigator.userAgent);
-    var canSetVolume = (function () { var a = document.createElement('audio'); a.volume = 0.5; return a.volume === 0.5; })(); // iPhones only allow the side buttons
-    var IPHONE = !canSetVolume, PHONE = ANDROID || IPHONE;
+    // An iPad calls itself a Mac, but no Mac has a touch screen.
+    var IPHONE = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1), PHONE = ANDROID || IPHONE;
+    // iPhones only allow the side buttons. They take the new value and undo it a moment later, so look again then.
+    var canSetVolume = !IPHONE;
+    (function () { var a = document.createElement('audio'); a.volume = 0.5; setTimeout(function () { canSetVolume = canSetVolume && a.volume === 0.5; }, 500); })();
 
     /* ---------- helpers ---------- */
 
@@ -319,16 +322,21 @@
         }
         return c;
     }
-    function volumeRow() {
-        var slider = el('input');
-        slider.type = 'range'; slider.min = 0; slider.max = 1; slider.step = 0.05; slider.value = loudness();
+    // How loud the others are, in the panel and in the player. The movie has the device's own volume.
+    function voiceSlider() {
+        var slider = el('input', 'wt-loud');
+        slider.type = 'range'; slider.min = 0; slider.max = 2; slider.step = 0.05; slider.value = loudness();
         slider.setAttribute('aria-label', 'Voice volume');
+        slider.setAttribute('aria-valuetext', Math.round(slider.value * 100) + '%');
         slider.addEventListener('input', function () {
             store('voice-volume', slider.value);
-            if (voice) { Object.keys(voice.peers).forEach(function (p) { setLoudness(voice.peers[p]); }); }
+            document.querySelectorAll('.wt-loud').forEach(function (s) { s.value = slider.value; s.setAttribute('aria-valuetext', Math.round(slider.value * 100) + '%'); });
+            allLoudness();
         });
-        return add(el('label', 'wt-vol'), el('span', '', 'Voice volume'), slider);
+        slider.addEventListener('click', wakeMixer);
+        return slider;
     }
+    function volumeRow() { return add(el('label', 'wt-vol'), el('span', '', 'Voice volume'), voiceSlider()); }
     function echoRow() {
         var sw = toggle('Echo filter', echoFilter(), function () {
             store('echo', echoFilter() ? '0' : '1');
@@ -393,7 +401,9 @@
         }
     }
 
-    function loudness() { var v = parseFloat(store('voice-volume')); return v >= 0 && v <= 1 ? v : 1; }
+    function loudness() { var v = parseFloat(store('voice-volume')); return v >= 0 && v <= 2 ? v : 1; }
+    // Even steps for the ear: half the slider sounds about half as loud.
+    function gain() { var v = loudness(); return v < 1 ? v * v : v; }
     // On phones the echo filter turns the movie down and makes the volume keys change a phone call. So it is
     // off there until someone asks for it.
     function echoFilter() { return !PHONE || store('echo') === '1'; }
@@ -408,6 +418,7 @@
         }
         endVoice();
         closeMicHelp();
+        wakeMixer();
         var v = voice = { team: id, id: null, muted: false, mic: null, ice: [], peers: {}, called: {}, lost: {}, at: 0 };
         redraw();
         takeMic(v).then(function () {
@@ -567,7 +578,7 @@
         if (!p) { return; }
         delete v.peers[id];
         p.pc.close();
-        if (p.gain) { p.gain.disconnect(); }
+        if (p.gain) { p.from.disconnect(); p.gain.disconnect(); }
         p.audio.remove();
     }
     function connect(v, id) {
@@ -583,22 +594,42 @@
         };
         return p;
     }
-    // How loud the others are. The movie is not touched.
-    var mixer = null;
+    // How loud the others are. The movie is not touched. The browser's own volume is enough to turn them down;
+    // louder than sent, and anything on an iPhone, goes through a mixer.
+    var mixer = null, limiter = null;
+    function wakeMixer() { // only works while handling a tap or click
+        if (canSetVolume && gain() <= 1) { return; }
+        if (!mixer) {
+            mixer = new (window.AudioContext || window.webkitAudioContext)();
+            limiter = mixer.createDynamicsCompressor(); // louder, but never crackling
+            limiter.threshold.value = -6; limiter.knee.value = 6; limiter.ratio.value = 12; limiter.attack.value = 0.003; limiter.release.value = 0.15;
+            limiter.connect(mixer.destination);
+            mixer.onstatechange = allLoudness;
+        }
+        if (mixer.state !== 'running') { mixer.resume().catch(function () { }); }
+    }
+    function allLoudness() { if (voice) { Object.keys(voice.peers).forEach(function (p) { setLoudness(voice.peers[p]); }); } }
     function setLoudness(p) {
-        var loud = loudness();
-        if (canSetVolume) { p.audio.volume = loud; return; }
-        if (loud === 1 && !p.gain) { return; }
-        mixer = mixer || new (window.AudioContext || window.webkitAudioContext)();
-        mixer.resume().then(function () {
-            if (!p.gain && p.audio.srcObject) {
-                p.gain = mixer.createGain();
-                mixer.createMediaStreamSource(p.audio.srcObject).connect(p.gain);
-                p.gain.connect(mixer.destination);
-                p.audio.muted = true;
-            }
-            if (p.gain) { p.gain.gain.value = loudness(); }
-        }).catch(function () { });
+        var g = gain(), on;
+        wakeMixer();
+        on = !!mixer && mixer.state === 'running' && (!canSetVolume || g > 1);
+        if (on && !p.gain && p.audio.srcObject) {
+            p.gain = mixer.createGain();
+            p.from = mixer.createMediaStreamSource(p.audio.srcObject);
+            p.from.connect(p.gain);
+            p.gain.connect(limiter);
+        }
+        on = on && !!p.gain;
+        if (p.gain) { p.gain.gain.value = on ? g : 0; }
+        p.audio.volume = Math.min(1, g);
+        p.audio.muted = on || g === 0; // a mixer that is asleep must not leave them silent
+    }
+    // How we ask the others to send: next to nothing while they are silent, so the movie gets the network,
+    // and every bit of speech twice ("red"), so a lost packet leaves no gap. Safari has no "red" and goes without.
+    function wanted(sdp) {
+        var red = /^a=rtpmap:(\d+) red\/48000/m.exec(sdp);
+        sdp = sdp.replace(/useinbandfec=1/g, 'useinbandfec=1;usedtx=1');
+        return red ? sdp.replace(/^(m=audio \S+ \S+)(.*)$/m, function (line, start, types) { return start + ' ' + red[1] + types.replace(new RegExp(' ' + red[1] + '(?= |$)'), ''); }) : sdp;
     }
     // Wait for the network addresses and send everything as one message, so nothing can arrive out of order.
     function describe(v, id, p) {
@@ -612,8 +643,7 @@
             if (v.peers[id] !== p) { return null; }
             return send('POST', 'Voice/' + v.id + '/Signal', {
                 to: id,
-                // Asks the others to send next to nothing while they are silent, so the movie gets the network.
-                data: JSON.stringify({ type: p.pc.localDescription.type, sdp: p.pc.localDescription.sdp.replace(/useinbandfec=1/g, 'useinbandfec=1;usedtx=1') })
+                data: JSON.stringify({ type: p.pc.localDescription.type, sdp: wanted(p.pc.localDescription.sdp) })
             });
         });
     }
@@ -965,18 +995,15 @@
         video.playsInline = true;
         video.setAttribute('playsinline', '');
         video.disablePictureInPicture = true;
-        video.volume = Math.min(1, Math.max(0, parseFloat(store('volume') || '1')));
 
         var title = el('div', 'wt-title'), sub = el('div', 'wt-dim'), who = el('div', 'wt-dim'), stack = el('div', 'wt-stack'), time = el('span', 'wt-time');
         var pause = iconButton('pause', 'Pause for everyone', togglePause);
         var mute = iconButton('volume', 'Mute', function () { video.muted = !video.muted; });
-        var volume = el('input');
-        volume.type = 'range'; volume.min = 0; volume.max = 1; volume.step = 0.05; volume.value = video.volume;
-        volume.setAttribute('aria-label', 'Volume');
-        var probe = el('video');
-        probe.volume = 0.5;
-        volume.hidden = probe.volume !== 0.5; // iPhones only allow the side buttons
-        volume.addEventListener('input', function () { video.volume = +volume.value; video.muted = false; store('volume', volume.value); });
+        mute.hidden = true; // only there to turn the sound on when the browser started without it
+        var loud = add(el('label', 'wt-talkvol'), icon(ICON.team), voiceSlider());
+        loud.title = 'Voice volume';
+        loud.hidden = true;
+        loud.addEventListener('input', wake);
         var mic = iconButton('mic', 'Join voice', function () { if (voice && voice.team === id) { toggleMute(); } else { joinVoice(id); } });
         var cc = iconButton('cc', 'Subtitles', function (e) { e.stopPropagation(); toggleMenu(); });
         cc.hidden = true;
@@ -984,7 +1011,7 @@
         var talk = iconButton('chat', 'Chat', toggleChat);
         var full = root.requestFullscreen ? iconButton('full', 'Fullscreen', toggleFull) : null; // iPhone has none for pages
         var top = add(el('div', 'wt-top'), add(el('div', 'wt-grow'), title, sub, who), stack);
-        var bot = add(el('div', 'wt-bot'), pause, time, el('span', 'wt-grow'), mute, volume, mic, cc, talk, full, iconButton('leave', 'Leave', leave));
+        var bot = add(el('div', 'wt-bot'), pause, time, el('span', 'wt-grow'), mute, loud, mic, cc, talk, full, iconButton('leave', 'Leave', leave));
         add(stage, video, line, add(el('div', 'wt-note'), note), top, bot);
         document.body.appendChild(add(root, stage));
         appFullscreen(true);
@@ -1252,6 +1279,7 @@
                 who.textContent = s ? 'Watching: ' + names(watching(t)) : '';
                 var inVoice = voice && voice.team === id;
                 mic.hidden = !state.voice;
+                loud.hidden = !inVoice;
                 mic.classList.toggle('wt-on', !!inVoice && !voice.muted);
                 setIcon(mic, inVoice && voice.muted ? 'micOff' : 'mic', !inVoice ? 'Join voice' : voice.muted ? 'Unmute' : 'Mute');
                 talk.classList.toggle('wt-new', !side && unread(t));
@@ -1273,7 +1301,7 @@
                 sync();
             }
         };
-        function onVolume() { setIcon(mute, video.muted ? 'muted' : 'volume', video.muted ? 'Unmute' : 'Mute'); }
+        function onVolume() { mute.hidden = !video.muted; setIcon(mute, video.muted ? 'muted' : 'volume', video.muted ? 'Unmute' : 'Mute'); }
         video.addEventListener('volumechange', onVolume);
         stage.addEventListener('click', tapped);
         // Phones send a made-up mouse move before each tap: only a real mouse wakes the controls by moving.
@@ -1513,6 +1541,7 @@
             });
         }
         callLost();
+        if (voice && mixer && mixer.state !== 'running') { wakeMixer(); } // phones stop it after a call or in the background
         if (voice && voice.mic) { allowMic(true); } // in case Jellyfin's player switched it back
         ensureButton();
         watchOwnPlayer();
