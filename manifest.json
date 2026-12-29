@@ -6,7 +6,7 @@
         "overview": "Private watch-together teams with chat, one transcode for everyone.",
         "owner": "pr1megitty",
         "category": "General",
-        "imageUrl": "",
+        "imageUrl": "https://raw.githubusercontent.com/pr1megitty/jellyfin-watch-team/main/logo.png",
         "versions": [
             {
                 "version": "1.4.3.0",
