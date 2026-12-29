@@ -64,7 +64,7 @@ owner has members and **Share what I watch** is on, even if nobody has joined ye
 alone with normal playback.
 
 AV1 and HEVC (SDR) files are the exception, because as H.264 they grow to several times their size. A member
-whose device plays the original picture gets it copied, not re-encoded: less to download, full quality, and
+whose device has a video chip for the original picture gets it copied, not re-encoded: less to download, full quality, and
 only the sound costs a little CPU. If the file is AV1, the device only plays HEVC and your server allows HEVC
 encoding, that member gets an HEVC stream of their own.
 

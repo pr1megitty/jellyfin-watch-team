@@ -1068,7 +1068,7 @@
                 if (!v || !caps || burned || v.VideoRangeType !== 'SDR' || !/^(av1|hevc)$/.test(v.Codec) || !/^main( 10)?$/i.test(v.Profile || '')) { return null; }
                 function plays(type) {
                     return caps.decodingInfo({ type: 'media-source', video: { contentType: 'video/mp4; codecs="' + type + '"', width: v.Width, height: v.Height, bitrate: v.BitRate || 8000000, framerate: v.RealFrameRate || 24 } })
-                        .then(function (r) { return r.supported && r.smooth; }, function () { return false; });
+                        .then(function (r) { return r.supported && r.smooth && r.powerEfficient; }, function () { return false; });
                 }
                 var hevc = plays('hvc1.2.4.L' + (v.Codec === 'hevc' && v.Level || 120) + '.B0');
                 if (v.Codec === 'hevc') { return hevc.then(function (ok) { return ok ? { codec: 'hevc', original: true } : null; }); }
